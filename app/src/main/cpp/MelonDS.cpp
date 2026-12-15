@@ -43,6 +43,7 @@ namespace MelonDSAndroid
     constexpr int kMaxInstances = 2;
     std::shared_ptr<MelonInstance> instances[kMaxInstances];
     std::mutex instancesMutex;
+    OpenGLContext* secondaryGlContexts[kMaxInstances] = { nullptr, nullptr };
 
     static std::shared_ptr<MelonInstance> getInstance(int instanceId)
     {
@@ -88,9 +89,13 @@ namespace MelonDSAndroid
         if (instanceId < 0 || instanceId >= kMaxInstances)
             return;
 
-        cameraHandler = androidCameraHandler;
-        eventMessenger = androidEventMessenger;
-        RetroAchievements::RetroAchievementsManager::EventMessenger = androidEventMessenger;
+        // These are shared by all instances, so only the first one (or whoever comes first) defines them
+        if (instanceId == 0 || !eventMessenger)
+        {
+            cameraHandler = androidCameraHandler;
+            eventMessenger = androidEventMessenger;
+            RetroAchievements::RetroAchievementsManager::EventMessenger = androidEventMessenger;
+        }
 
         // Enable local multiplayer between instances running in this process. Only set it once, otherwise the existing
         // MP state (and any instance already connected to it) would be discarded
@@ -282,6 +287,22 @@ namespace MelonDSAndroid
         {
             startAudio();
             setupOpenGlContext();
+        }
+        else if (openGlContext != nullptr)
+        {
+            // Secondary instances render on their own thread, so they need their own EGL context. It is created sharing
+            // resources with instance 0's context, which allows the UI to sample the frame textures that they produce
+            auto* secondaryContext = new OpenGLContext();
+            if (secondaryContext->InitContext((long) openGlContext->GetContext()) && secondaryContext->Use())
+            {
+                secondaryGlContexts[instanceId] = secondaryContext;
+            }
+            else
+            {
+                Platform::Log(Platform::LogLevel::Error, "Failed to create OpenGL context for instance %d", instanceId);
+                secondaryContext->DeInit();
+                delete secondaryContext;
+            }
         }
 
         instance->start();
@@ -480,7 +501,16 @@ namespace MelonDSAndroid
             instance->stop();
 
         if (instanceId == 0)
+        {
             cleanupOpenGlContext();
+        }
+        else if (secondaryGlContexts[instanceId] != nullptr)
+        {
+            secondaryGlContexts[instanceId]->Release();
+            secondaryGlContexts[instanceId]->DeInit();
+            delete secondaryGlContexts[instanceId];
+            secondaryGlContexts[instanceId] = nullptr;
+        }
     }
 
     void cleanup(int instanceId)
