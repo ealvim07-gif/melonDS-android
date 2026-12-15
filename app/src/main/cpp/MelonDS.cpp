@@ -89,6 +89,10 @@ namespace MelonDSAndroid
         if (instanceId < 0 || instanceId >= kMaxInstances)
             return;
 
+        // Secondary instances share the configuration and the Net of the primary one, so it must already be running
+        if (instanceId > 0 && (!currentConfiguration || !net || !getInstance(0)))
+            return;
+
         // These are shared by all instances, so only the first one (or whoever comes first) defines them
         if (instanceId == 0 || !eventMessenger)
         {
