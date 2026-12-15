@@ -27,6 +27,7 @@
 #include "net/Net.h"
 #include "net/Net_Slirp.h"
 #include <fstream>
+#include <mutex>
 
 namespace MelonDSAndroid
 {
@@ -38,7 +39,27 @@ namespace MelonDSAndroid
     std::shared_ptr<EmulatorConfiguration> currentConfiguration;
     std::shared_ptr<Net> net;
 
-    std::shared_ptr<MelonInstance> instance;
+    // Up to kMaxInstances emulator instances can live in the same process (instance 0 is the "main" one).
+    constexpr int kMaxInstances = 2;
+    std::shared_ptr<MelonInstance> instances[kMaxInstances];
+    std::mutex instancesMutex;
+
+    static std::shared_ptr<MelonInstance> getInstance(int instanceId)
+    {
+        if (instanceId < 0 || instanceId >= kMaxInstances)
+            return nullptr;
+
+        std::lock_guard<std::mutex> lock(instancesMutex);
+        return instances[instanceId];
+    }
+
+    static bool hasAnyInstance()
+    {
+        std::lock_guard<std::mutex> lock(instancesMutex);
+        for (auto& i : instances)
+            if (i) return true;
+        return false;
+    }
 
     bool setupOpenGlContext();
     void cleanupOpenGlContext();
@@ -52,6 +73,10 @@ namespace MelonDSAndroid
         currentConfiguration = std::make_shared<EmulatorConfiguration>(std::move(emulatorConfiguration));
         internalFilesDir = currentConfiguration->internalFilesDir;
 
+        // The Net object is shared by all instances (each one registers itself on it). Only create it if it doesn't exist yet
+        if (net)
+            return;
+
         net = std::make_shared<Net>();
         net->SetDriver(std::make_unique<Net_Slirp>([](const u8* data, int len) {
             net->RXEnqueue(data, len);
@@ -60,18 +85,28 @@ namespace MelonDSAndroid
 
     void setup(AndroidCameraHandler* androidCameraHandler, std::shared_ptr<MelonEventMessenger> androidEventMessenger, u32* screenshotBufferPointer, int instanceId)
     {
+        if (instanceId < 0 || instanceId >= kMaxInstances)
+            return;
+
         cameraHandler = androidCameraHandler;
         eventMessenger = androidEventMessenger;
         RetroAchievements::RetroAchievementsManager::EventMessenger = androidEventMessenger;
+
+        // Enable local multiplayer between instances running in this process. Only set it once, otherwise the existing
+        // MP state (and any instance already connected to it) would be discarded
+        if (MPInterface::GetType() != MPInterface_Local)
+            MPInterface::Set(MPInterface_Local);
 
         auto instanceArgs = BuildArgsFromConfiguration(*currentConfiguration, instanceId);
         if (!instanceArgs.has_value())
         {
             // TODO: Handle this somehow?
-            instance = nullptr;
+            std::lock_guard<std::mutex> lock(instancesMutex);
+            instances[instanceId] = nullptr;
             return;
         }
-        instance = std::make_shared<MelonInstance>(
+
+        auto newInstance = std::make_shared<MelonInstance>(
             instanceId,
             currentConfiguration,
             std::move(instanceArgs.value()),
@@ -80,13 +115,24 @@ namespace MelonDSAndroid
             currentConfiguration->consoleType
         );
 
-        setupAudio(currentConfiguration->audioSettings);
-        setAudioActiveInstance(instance);
+        {
+            std::lock_guard<std::mutex> lock(instancesMutex);
+            instances[instanceId] = newInstance;
+        }
+
+        // Only instance 0 produces audio. Other instances are silent
+        if (instanceId == 0)
+        {
+            setupAudio(currentConfiguration->audioSettings);
+            setAudioActiveInstance(newInstance);
+        }
     }
 
-    void setCodeList(std::list<Cheat> cheats)
+    void setCodeList(std::list<Cheat> cheats, int instanceId)
     {
-        instance->loadCheats(std::move(cheats));
+        auto instance = getInstance(instanceId);
+        if (instance)
+            instance->loadCheats(std::move(cheats));
     }
 
     void setupAchievements(
@@ -95,21 +141,31 @@ namespace MelonDSAndroid
         std::optional<std::string> richPresenceScript
     )
     {
-        instance->setupAchievements(std::move(achievements), std::move(leaderboards), std::move(richPresenceScript));
+        auto instance = getInstance(0);
+        if (instance)
+            instance->setupAchievements(std::move(achievements), std::move(leaderboards), std::move(richPresenceScript));
     }
 
     void unloadRetroAchievementsData()
     {
-        instance->unloadRetroAchievementsData();
+        auto instance = getInstance(0);
+        if (instance)
+            instance->unloadRetroAchievementsData();
     }
 
     std::string getRichPresenceStatus()
     {
+        auto instance = getInstance(0);
+        if (!instance)
+            return "";
         return instance->getRichPresenceStatus();
     }
 
     std::vector<RetroAchievements::RARuntimeAchievement> getRuntimeAchievements()
     {
+        auto instance = getInstance(0);
+        if (!instance)
+            return {};
         return instance->getRuntimeAchievements();
     }
 
@@ -120,14 +176,23 @@ namespace MelonDSAndroid
      */
     void updateEmulatorConfiguration(std::unique_ptr<EmulatorConfiguration> emulatorConfiguration) {
         std::shared_ptr<EmulatorConfiguration> sharedConfig = std::move(emulatorConfiguration);
-        instance->updateConfiguration(sharedConfig);
+        for (int i = 0; i < kMaxInstances; i++)
+        {
+            auto instance = getInstance(i);
+            if (instance)
+                instance->updateConfiguration(sharedConfig);
+        }
         updateAudioSettings(sharedConfig->audioSettings);
 
         currentConfiguration = sharedConfig;
     }
 
-    int loadRom(std::string romPath, std::string sramPath, RomGbaSlotConfig* gbaSlotConfig)
+    int loadRom(std::string romPath, std::string sramPath, RomGbaSlotConfig* gbaSlotConfig, int instanceId)
     {
+        auto instance = getInstance(instanceId);
+        if (!instance)
+            return 2;
+
         if (!instance->loadRom(std::move(romPath), std::move(sramPath)))
             return 2;
 
@@ -157,8 +222,12 @@ namespace MelonDSAndroid
         return 0;
     }
 
-    int bootFirmware()
+    int bootFirmware(int instanceId)
     {
+        auto instance = getInstance(instanceId);
+        if (!instance)
+            return ROMManager::FIRMWARE_NOT_BOOTABLE;
+
         // TODO: Maybe validate BIOS and firmware?
         if (instance->bootFirmware())
             return ROMManager::SUCCESS;
@@ -166,78 +235,106 @@ namespace MelonDSAndroid
             return ROMManager::FIRMWARE_NOT_BOOTABLE;
     }
 
-    void touchScreen(u16 x, u16 y)
+    void touchScreen(u16 x, u16 y, int instanceId)
     {
+        auto instance = getInstance(instanceId);
         if (instance)
             instance->touchScreen(x, y);
     }
 
-    void releaseScreen()
+    void releaseScreen(int instanceId)
     {
+        auto instance = getInstance(instanceId);
         if (instance)
             instance->releaseScreen();
     }
 
-    void pressKey(u32 key)
+    void pressKey(u32 key, int instanceId)
     {
+        auto instance = getInstance(instanceId);
         if (instance)
             instance->pressKey(key);
     }
 
-    void releaseKey(u32 key)
+    void releaseKey(u32 key, int instanceId)
     {
+        auto instance = getInstance(instanceId);
         if (instance)
             instance->releaseKey(key);
     }
 
-    void updateMotionData(float ax, float ay, float az, float rx, float ry, float rz)
+    void updateMotionData(float ax, float ay, float az, float rx, float ry, float rz, int instanceId)
     {
+        auto instance = getInstance(instanceId);
         if (instance)
             instance->updateMotionData(ax, ay, az, rx, ry, rz);
     }
 
-    void start()
+    void start(int instanceId)
     {
-        startAudio();
-        setupOpenGlContext();
+        auto instance = getInstance(instanceId);
+        if (!instance)
+            return;
+
+        // The shared OpenGL context can only be current on one thread at a time, so only instance 0 uses it.
+        // Other instances must run with the software renderer
+        if (instanceId == 0)
+        {
+            startAudio();
+            setupOpenGlContext();
+        }
 
         instance->start();
     }
 
-    u32 loop()
+    u32 loop(int instanceId)
     {
+        auto instance = getInstance(instanceId);
+        if (!instance)
+            return 0;
+
         MPInterface::Get().Process();
         return instance->runFrame();
     }
 
-    Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline)
+    Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int instanceId)
     {
+        auto instance = getInstance(instanceId);
         if (!instance)
             return nullptr;
 
         return instance->getPresentationFrame(deadline);
     }
 
-    void pause()
+    void pause(int instanceId)
     {
-        pauseAudio();
+        if (instanceId == 0)
+            pauseAudio();
     }
 
-    void resume()
+    void resume(int instanceId)
     {
+        auto instance = getInstance(instanceId);
         if (instance && currentConfiguration && currentConfiguration->syncRtcOnResume)
             instance->syncRtcToSystem();
 
-        startAudio();
+        if (instanceId == 0)
+            startAudio();
     }
 
-    void reset()
+    void reset(int instanceId)
     {
-        instance->reset();
+        auto instance = getInstance(instanceId);
+        if (instance)
+            instance->reset();
     }
 
-    bool saveState(const char* path)
+    bool saveState(const char* path, int instanceId)
     {
+        auto instance = getInstance(instanceId);
+        if (!instance)
+            return false;
+
         Platform::FileHandle* saveStateFile = Platform::OpenFile(path, Platform::FileMode::Write);
 
         if (!saveStateFile)
@@ -269,8 +366,12 @@ namespace MelonDSAndroid
         return true;
     }
 
-    bool loadState(const char* path)
+    bool loadState(const char* path, int instanceId)
     {
+        auto instance = getInstance(instanceId);
+        if (!instance)
+            return false;
+
         auto saveStateFile = Platform::OpenFile(path, Platform::FileMode::Read);
         if (!saveStateFile)
         {
@@ -321,8 +422,12 @@ namespace MelonDSAndroid
         return true;
     }
 
-    bool loadRewindState(melonDS::RewindSaveState rewindSaveState)
+    bool loadRewindState(melonDS::RewindSaveState rewindSaveState, int instanceId)
     {
+        auto instance = getInstance(instanceId);
+        if (!instance)
+            return false;
+
         std::unique_ptr<Savestate> backup = std::make_unique<Savestate>(Savestate::DEFAULT_SIZE);
         if (backup->Error)
         {
@@ -350,31 +455,53 @@ namespace MelonDSAndroid
         return result;
     }
 
-    RewindWindow getRewindWindow()
+    RewindWindow getRewindWindow(int instanceId)
     {
+        auto instance = getInstance(instanceId);
+        if (!instance)
+            return RewindWindow();
+
         return instance->getRewindWindow();
     }
 
-    bool takeScreenshot()
+    bool takeScreenshot(int instanceId)
     {
+        auto instance = getInstance(instanceId);
         if (instance)
             return instance->takeScreenshot();
 
         return false;
     }
 
-    void stop()
+    void stop(int instanceId)
     {
-        instance->stop();
-        cleanupOpenGlContext();
+        auto instance = getInstance(instanceId);
+        if (instance)
+            instance->stop();
+
+        if (instanceId == 0)
+            cleanupOpenGlContext();
     }
 
-    void cleanup()
+    void cleanup(int instanceId)
     {
-        cleanupAudio();
+        if (instanceId < 0 || instanceId >= kMaxInstances)
+            return;
 
-        instance = nullptr;
-        eventMessenger = nullptr;
+        if (instanceId == 0)
+            cleanupAudio();
+
+        {
+            std::lock_guard<std::mutex> lock(instancesMutex);
+            instances[instanceId] = nullptr;
+        }
+
+        // Shared state is only released when the last instance goes away
+        if (!hasAnyInstance())
+        {
+            net = nullptr;
+            eventMessenger = nullptr;
+        }
     }
 
     bool setupOpenGlContext()

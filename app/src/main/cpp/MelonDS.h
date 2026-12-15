@@ -36,7 +36,7 @@ namespace MelonDSAndroid {
 
     extern void setConfiguration(EmulatorConfiguration emulatorConfiguration);
     extern void setup(AndroidCameraHandler* androidCameraHandler, std::shared_ptr<MelonEventMessenger> androidEventMessenger, u32* screenshotBufferPointer, int instanceId);
-    extern void setCodeList(std::list<Cheat> cheats);
+    extern void setCodeList(std::list<Cheat> cheats, int instanceId = 0);
     extern void setupAchievements(std::list<RetroAchievements::RAAchievement> achievements, std::list<RetroAchievements::RALeaderboard> leaderboards, std::optional<std::string> richPresenceScript);
     extern void unloadRetroAchievementsData();
     extern std::string getRichPresenceStatus();
@@ -52,26 +52,26 @@ namespace MelonDSAndroid {
      * @return The load result. 0 if everything was loaded successfully, 1 if the NDS ROM was loaded but the GBA ROM
      * failed to load, 2 if the NDS ROM failed to load
      */
-    extern int loadRom(std::string romPath, std::string sramPath, RomGbaSlotConfig* gbaSlotConfig);
-    extern int bootFirmware();
-    extern void touchScreen(u16 x, u16 y);
-    extern void releaseScreen();
-    extern void pressKey(u32 key);
-    extern void releaseKey(u32 key);
-    extern void updateMotionData(float ax, float ay, float az, float rx, float ry, float rz);
-    extern void start();
-    extern u32 loop();
-    extern Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline);
-    extern void pause();
-    extern void resume();
-    extern void reset();
-    extern bool saveState(const char* path);
-    extern bool loadState(const char* path);
-    extern bool loadRewindState(melonDS::RewindSaveState rewindSaveState);
-    extern RewindWindow getRewindWindow();
-    extern bool takeScreenshot();
-    extern void stop();
-    extern void cleanup();
+    extern int loadRom(std::string romPath, std::string sramPath, RomGbaSlotConfig* gbaSlotConfig, int instanceId = 0);
+    extern int bootFirmware(int instanceId = 0);
+    extern void touchScreen(u16 x, u16 y, int instanceId = 0);
+    extern void releaseScreen(int instanceId = 0);
+    extern void pressKey(u32 key, int instanceId = 0);
+    extern void releaseKey(u32 key, int instanceId = 0);
+    extern void updateMotionData(float ax, float ay, float az, float rx, float ry, float rz, int instanceId = 0);
+    extern void start(int instanceId = 0);
+    extern u32 loop(int instanceId = 0);
+    extern Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int instanceId = 0);
+    extern void pause(int instanceId = 0);
+    extern void resume(int instanceId = 0);
+    extern void reset(int instanceId = 0);
+    extern bool saveState(const char* path, int instanceId = 0);
+    extern bool loadState(const char* path, int instanceId = 0);
+    extern bool loadRewindState(melonDS::RewindSaveState rewindSaveState, int instanceId = 0);
+    extern RewindWindow getRewindWindow(int instanceId = 0);
+    extern bool takeScreenshot(int instanceId = 0);
+    extern void stop(int instanceId = 0);
+    extern void cleanup(int instanceId = 0);
 }
 
 #endif //MELONDS_MELONDS_H
