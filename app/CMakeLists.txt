@@ -39,6 +39,7 @@ add_library(
         ${ANDROID-CPP}/MelonDSAndroidConfiguration.cpp
         ${ANDROID-CPP}/MelonDSAndroidInterface.cpp
         ${ANDROID-CPP}/MelonDSAndroidJNI.cpp
+        ${ANDROID-CPP}/MelonDSAndroidJNISecondary.cpp
         ${ANDROID-CPP}/MelonDSAudio.cpp
         ${ANDROID-CPP}/MelonDSNandJNI.cpp
         ${ANDROID-CPP}/MelonInstance.cpp
