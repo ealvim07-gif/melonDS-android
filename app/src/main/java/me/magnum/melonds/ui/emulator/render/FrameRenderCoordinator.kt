@@ -11,7 +11,10 @@ import me.magnum.melonds.domain.model.render.PresentFrameWrapper
 import me.magnum.melonds.domain.model.render.RenderStrategy
 import me.magnum.melonds.ui.emulator.EmulatorSurfaceView
 
-class FrameRenderCoordinator {
+class FrameRenderCoordinator(
+    // Function used to fetch frames from the emulator. Defaults to the primary emulator instance
+    private val presentFrameFunction: (Long, FrameRenderCallback) -> Unit = { deadline, callback -> MelonEmulator.presentFrame(deadline, callback) },
+) {
 
     private val glContext: GlContext
     private val frontBufferSupported = FrontBufferCapability.isFrontBufferSupported()
@@ -152,7 +155,7 @@ class FrameRenderCoordinator {
                 } else {
                     0L
                 }
-                MelonEmulator.presentFrame(deadline, frameRenderCallback)
+                presentFrameFunction(deadline, frameRenderCallback)
             }
         }
 
