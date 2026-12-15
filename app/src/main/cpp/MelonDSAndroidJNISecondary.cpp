@@ -1,0 +1,285 @@
+// JNI bindings for the secondary emulator instance (instance 1), used for local multiplayer.
+// The primary instance (instance 0) is still handled by MelonDSAndroidJNI.cpp, which is left untouched.
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <jni.h>
+#include <pthread.h>
+#include <time.h>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <memory>
+#include <optional>
+#include <string>
+#include <MelonDS.h>
+#include <RomGbaSlotConfig.h>
+#include "AndroidMelonEventMessenger.h"
+#include "MelonDSAndroidCameraHandler.h"
+
+// Defined in MelonDSAndroidJNI.cpp (camera handler created when the primary instance is set up)
+extern MelonDSAndroidCameraHandler* androidCameraHandler;
+
+namespace
+{
+    constexpr int kSecondaryInstanceId = 1;
+
+    pthread_t secondaryThread;
+    pthread_mutex_t secondaryMutex;
+    pthread_cond_t secondaryCond;
+
+    bool secondaryStarted = false;
+    bool secondaryStop = false;
+    bool secondaryPaused = false;
+    std::atomic_bool secondaryReallyPaused(false);
+    int secondaryObservedFrames = 0;
+    float secondaryFps = 0;
+
+    double secondaryNowMs()
+    {
+        timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        return (now.tv_sec * 1000.0) + now.tv_nsec / 1000000.0;
+    }
+
+    void* secondaryEmulate(void*)
+    {
+        double lastTick = secondaryNowMs();
+        double lastMeasureFpsTick = lastTick;
+        double frameLimitError = 0.0;
+
+        MelonDSAndroid::start(kSecondaryInstanceId);
+
+        for (;;)
+        {
+            pthread_mutex_lock(&secondaryMutex);
+            if (secondaryPaused)
+            {
+                secondaryReallyPaused = true;
+                while (secondaryPaused && !secondaryStop)
+                    pthread_cond_wait(&secondaryCond, &secondaryMutex);
+
+                frameLimitError = 0;
+                lastTick = secondaryNowMs();
+                secondaryReallyPaused = false;
+            }
+
+            if (secondaryStop)
+            {
+                pthread_mutex_unlock(&secondaryMutex);
+                break;
+            }
+            pthread_mutex_unlock(&secondaryMutex);
+
+            u32 nLines = MelonDSAndroid::loop(kSecondaryInstanceId);
+
+            double currentTick = secondaryNowMs();
+            double delay = currentTick - lastTick;
+
+            // Secondary instance always runs at 60 FPS (no fast-forward)
+            double frameTimeStep = (double) nLines / (60.0 * 263.0) * 1000.0;
+            if (frameTimeStep < 1)
+                frameTimeStep = 1;
+
+            frameLimitError += frameTimeStep - delay;
+            if (frameLimitError < -frameTimeStep)
+                frameLimitError = -frameTimeStep;
+            if (frameLimitError > frameTimeStep)
+                frameLimitError = frameTimeStep;
+
+            if (std::round(frameLimitError) > 0.0)
+            {
+                timespec sleepTime = {
+                    .tv_sec = 0,
+                    .tv_nsec = (long) (frameLimitError * 1000000),
+                };
+                clock_nanosleep(CLOCK_MONOTONIC, 0, &sleepTime, nullptr);
+                double timeAfterSleep = secondaryNowMs();
+                frameLimitError -= timeAfterSleep - currentTick;
+                currentTick = timeAfterSleep;
+            }
+            lastTick = currentTick;
+
+            secondaryObservedFrames++;
+            if (secondaryObservedFrames >= 30)
+            {
+                secondaryFps = (secondaryObservedFrames * 1000.0) / (lastTick - lastMeasureFpsTick);
+                lastMeasureFpsTick = lastTick;
+                secondaryObservedFrames = 0;
+            }
+        }
+
+        MelonDSAndroid::stop(kSecondaryInstanceId);
+        pthread_exit(nullptr);
+    }
+}
+
+extern "C"
+{
+// The primary instance must already be set up (it defines the configuration that is shared by both instances)
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_setupEmulator(JNIEnv* env, jobject thiz, jobject screenshotBuffer)
+{
+    auto androidEventMessenger = std::make_shared<AndroidMelonEventMessenger>();
+    u32* screenshotBufferPointer = (u32*) env->GetDirectBufferAddress(screenshotBuffer);
+
+    MelonDSAndroid::setup(androidCameraHandler, std::move(androidEventMessenger), screenshotBufferPointer, kSecondaryInstanceId);
+    secondaryPaused = false;
+}
+
+JNIEXPORT jint JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_loadRomInternal(JNIEnv* env, jobject thiz, jstring romPath, jstring sramPath)
+{
+    const char* rom = romPath == nullptr ? nullptr : env->GetStringUTFChars(romPath, nullptr);
+    const char* sram = sramPath == nullptr ? nullptr : env->GetStringUTFChars(sramPath, nullptr);
+
+    MelonDSAndroid::RomGbaSlotConfig gbaSlotConfig = { .type = MelonDSAndroid::RomGbaSlotConfigType::NONE };
+    int result = MelonDSAndroid::loadRom(rom ? rom : "", sram ? sram : "", &gbaSlotConfig, kSecondaryInstanceId);
+
+    if (romPath) env->ReleaseStringUTFChars(romPath, rom);
+    if (sramPath) env->ReleaseStringUTFChars(sramPath, sram);
+
+    return result;
+}
+
+JNIEXPORT jint JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_bootFirmwareInternal(JNIEnv* env, jobject thiz)
+{
+    return MelonDSAndroid::bootFirmware(kSecondaryInstanceId);
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_startEmulation(JNIEnv* env, jobject thiz)
+{
+    secondaryStop = false;
+    secondaryReallyPaused = false;
+
+    pthread_mutex_init(&secondaryMutex, nullptr);
+    pthread_cond_init(&secondaryCond, nullptr);
+    pthread_create(&secondaryThread, nullptr, secondaryEmulate, nullptr);
+    pthread_setname_np(secondaryThread, "EmulatorThread2");
+
+    secondaryStarted = true;
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_presentFrame(JNIEnv* env, jobject thiz, jlong deadlineNs, jobject renderFrameCallback)
+{
+    jclass presentFrameWrapperClass = env->GetObjectClass(renderFrameCallback);
+    jmethodID renderFrameMethodId = env->GetMethodID(presentFrameWrapperClass, "renderFrame", "(ZI)V");
+
+    std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadlineTime;
+    if (deadlineNs > 0)
+    {
+        std::chrono::nanoseconds deadline(deadlineNs);
+        deadlineTime = std::make_optional(std::chrono::time_point<std::chrono::steady_clock>(deadline));
+    }
+    else
+    {
+        deadlineTime = std::nullopt;
+    }
+
+    Frame* presentationFrame = MelonDSAndroid::getPresentationFrame(deadlineTime, kSecondaryInstanceId);
+    EGLDisplay currentDisplay = eglGetCurrentDisplay();
+
+    if (presentationFrame != nullptr && presentationFrame->presentFence)
+    {
+        eglDestroySyncKHR(currentDisplay, presentationFrame->presentFence);
+        presentationFrame->presentFence = 0;
+    }
+
+    if (presentationFrame != nullptr)
+    {
+        eglWaitSyncKHR(currentDisplay, presentationFrame->renderFence, 0);
+        env->CallVoidMethod(renderFrameCallback, renderFrameMethodId, true, (jint) presentationFrame->frameTexture);
+        EGLSyncKHR presentFence = eglCreateSyncKHR(currentDisplay, EGL_SYNC_FENCE_KHR, nullptr);
+        presentationFrame->presentFence = presentFence;
+    }
+    else
+    {
+        env->CallVoidMethod(renderFrameCallback, renderFrameMethodId, false, 0);
+    }
+}
+
+JNIEXPORT jfloat JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_getFPS(JNIEnv* env, jobject thiz)
+{
+    return secondaryFps;
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_pauseEmulation(JNIEnv* env, jobject thiz)
+{
+    if (secondaryStarted)
+        pthread_mutex_lock(&secondaryMutex);
+
+    if (!secondaryStop)
+        secondaryPaused = true;
+
+    if (secondaryStarted)
+        pthread_mutex_unlock(&secondaryMutex);
+
+    MelonDSAndroid::pause(kSecondaryInstanceId);
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_resumeEmulation(JNIEnv* env, jobject thiz)
+{
+    if (secondaryStarted)
+        pthread_mutex_lock(&secondaryMutex);
+
+    if (!secondaryStop)
+    {
+        secondaryPaused = false;
+        MelonDSAndroid::resume(kSecondaryInstanceId);
+        if (secondaryStarted)
+            pthread_cond_broadcast(&secondaryCond);
+    }
+
+    if (secondaryStarted)
+        pthread_mutex_unlock(&secondaryMutex);
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_stopEmulation(JNIEnv* env, jobject thiz)
+{
+    if (secondaryStarted)
+    {
+        pthread_mutex_lock(&secondaryMutex);
+        secondaryStop = true;
+        secondaryPaused = false;
+        secondaryStarted = false;
+        pthread_cond_broadcast(&secondaryCond);
+        pthread_mutex_unlock(&secondaryMutex);
+
+        pthread_join(secondaryThread, nullptr);
+        pthread_mutex_destroy(&secondaryMutex);
+        pthread_cond_destroy(&secondaryCond);
+    }
+
+    MelonDSAndroid::cleanup(kSecondaryInstanceId);
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_onScreenTouch(JNIEnv* env, jobject thiz, jint x, jint y)
+{
+    MelonDSAndroid::touchScreen(x, y, kSecondaryInstanceId);
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_onScreenRelease(JNIEnv* env, jobject thiz)
+{
+    MelonDSAndroid::releaseScreen(kSecondaryInstanceId);
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_onKeyPress(JNIEnv* env, jobject thiz, jint key)
+{
+    MelonDSAndroid::pressKey(key, kSecondaryInstanceId);
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_onKeyRelease(JNIEnv* env, jobject thiz, jint key)
+{
+    MelonDSAndroid::releaseKey(key, kSecondaryInstanceId);
+}
+}
