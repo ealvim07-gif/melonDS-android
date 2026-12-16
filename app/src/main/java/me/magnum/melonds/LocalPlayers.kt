@@ -41,7 +41,7 @@ object LocalPlayers {
     private var baseline = emptyList<LongArray>()
     private var result = ""
     private var memoryAt = -10000L
-    private var memory = 0
+    private var memory = 0L
 
     private fun thermal(context: Context): String {
         val battery = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
