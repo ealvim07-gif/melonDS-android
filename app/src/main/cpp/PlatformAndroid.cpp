@@ -44,19 +44,11 @@ namespace Platform
 {
     typedef struct
     {
-        int val;
-        pthread_mutex_t mutex;
-        pthread_cond_t cond;
-    } AndroidSemaphore;
-
-    typedef struct
-    {
         pthread_t ID;
         std::function<void()> Func;
 
     } AndroidThread;
 
-    typedef pthread_mutex_t AndroidMutex;
 
     void* ThreadEntry(void* data)
     {
@@ -339,117 +331,7 @@ namespace Platform
         pthread_join(pthread, NULL);
     }
 
-    Semaphore* Semaphore_Create()
-    {
-        AndroidSemaphore* semaphore = (AndroidSemaphore*) malloc(sizeof(AndroidSemaphore));
-        pthread_mutex_init(&semaphore->mutex, NULL);
-        pthread_cond_init(&semaphore->cond, NULL);
-        semaphore->val = 0;
-        return (Semaphore*) semaphore;
-    }
-
-    void Semaphore_Free(Semaphore* sema)
-    {
-        AndroidSemaphore* semaphore = (AndroidSemaphore*) sema;
-        pthread_mutex_destroy(&semaphore->mutex);
-        pthread_cond_destroy(&semaphore->cond);
-        free(semaphore);
-    }
-
-    void Semaphore_Reset(Semaphore* sema)
-    {
-        AndroidSemaphore* semaphore = (AndroidSemaphore*) sema;
-        pthread_mutex_lock(&semaphore->mutex);
-        semaphore->val = 0;
-        pthread_cond_broadcast(&semaphore->cond);
-        pthread_mutex_unlock(&semaphore->mutex);
-    }
-
-    void Semaphore_Wait(Semaphore* sema)
-    {
-        AndroidSemaphore* semaphore = (AndroidSemaphore*) sema;
-        pthread_mutex_lock(&semaphore->mutex);
-        while (semaphore->val == 0)
-            pthread_cond_wait(&semaphore->cond, &semaphore->mutex);
-
-        semaphore->val--;
-        pthread_mutex_unlock(&semaphore->mutex);
-    }
-
-    bool Semaphore_TryWait(Semaphore* sema, int timeout_ms)
-    {
-        AndroidSemaphore* semaphore = (AndroidSemaphore*) sema;
-        pthread_mutex_lock(&semaphore->mutex);
-        bool result;
-
-        if (semaphore->val > 0)
-        {
-            semaphore->val--;
-            pthread_mutex_unlock(&semaphore->mutex);
-            return true;
-        }
-
-        if (!timeout_ms)
-        {
-            // No resources available. Can't acquire
-            result = false;
-        }
-        else
-        {
-            timespec timeout {
-                .tv_sec = 0,
-                .tv_nsec = timeout_ms * 1000000
-            };
-
-            int waitResult = 0;
-            while (semaphore->val == 0 && waitResult == 0)
-                waitResult = pthread_cond_timedwait(&semaphore->cond, &semaphore->mutex, &timeout);
-
-            if (waitResult == 0)
-            {
-                semaphore->val--;
-                result = true;
-            }
-            else
-            {
-                result = false;
-            }
-        }
-
-        return result;
-    }
-
-    void Semaphore_Post(Semaphore* sema, int count)
-    {
-        AndroidSemaphore* semaphore = (AndroidSemaphore*) sema;
-        pthread_mutex_lock(&semaphore->mutex);
-        semaphore->val += count;
-        pthread_cond_broadcast(&semaphore->cond);
-        pthread_mutex_unlock(&semaphore->mutex);
-    }
-
-    Mutex* Mutex_Create() {
-        AndroidMutex* mutex = (AndroidMutex*) malloc(sizeof(AndroidMutex));
-        pthread_mutex_init(mutex, nullptr);
-        return (Mutex*) mutex;
-    }
-
-    void Mutex_Free(Mutex* mutex) {
-        pthread_mutex_destroy((AndroidMutex*) mutex);
-        free((AndroidMutex*) mutex);
-    }
-
-    void Mutex_Lock(Mutex* mutex) {
-        pthread_mutex_lock((AndroidMutex*) mutex);
-    }
-
-    void Mutex_Unlock(Mutex* mutex) {
-        pthread_mutex_unlock((AndroidMutex*) mutex);
-    }
-
-    bool Mutex_TryLock(Mutex* mutex) {
-        return pthread_mutex_trylock((AndroidMutex*) mutex) == 0;
-    }
+#include "PlatformSync.inc"
 
     void WriteNDSSave(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen, void* userdata)
     {

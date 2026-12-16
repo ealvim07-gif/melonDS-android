@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - develop
+      - mp/dual-session
   workflow_dispatch:
 
 permissions:
@@ -18,6 +19,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - name: Exercise Android synchronization and LocalMP with sanitizers
+        run: bash tests/run-local-mp.sh
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
