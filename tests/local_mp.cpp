@@ -9,11 +9,42 @@
 namespace melonDS::Platform {
 #include "PlatformSync.inc"
 void Log(LogLevel, const char*, ...) {}
+u64 GetMSCount() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 }
 using namespace melonDS;
 using namespace std::chrono_literals;
 
+static void checkTransitions() {
+    LocalSession::radio[0]=true; // Primary radio was active before P2 joined.
+    std::atomic_bool done=false;
+    std::thread frames([&] {
+        while(!done) {
+            std::shared_lock guard(LocalSession::gate);
+            MPInterface::Get().Process();
+        }
+    });
+    for(int i=0;i<500;i++){
+        LocalSession::enable(true);
+        assert(MPInterface::GetType()==MPInterface_Local);
+        auto& mp=MPInterface::Get();
+        mp.Begin(1);
+        u8 data[8]{};
+        u64 stamp;
+        assert(mp.SendPacket(1,data,8,i)==8);
+        assert(mp.RecvPacket(0,data,&stamp)==8 && stamp==i);
+        mp.End(1);
+        LocalSession::enable(false);
+        assert(MPInterface::GetType()==MPInterface_Dummy);
+    }
+    done=true;
+    frames.join();
+}
+
 int main() {
+    checkTransitions();
     FrameUploadPolicy policy;
     int uploads = 0;
     for (int i=0;i<240;++i) {

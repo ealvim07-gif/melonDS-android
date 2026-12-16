@@ -52,6 +52,9 @@ jobs:
             sleep "$delay"
           done
 
+      - name: Check packaged ARM64 frontend and Player 2 JNI exports
+        run: python3 tests/check-apk.py
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
