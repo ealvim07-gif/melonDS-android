@@ -49,6 +49,10 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import me.magnum.melonds.LocalPlayers
 import me.magnum.melonds.MelonEmulator
 import me.magnum.melonds.R
 import me.magnum.melonds.common.PermissionHandler
@@ -319,7 +323,7 @@ class EmulatorActivity : AppCompatActivity() {
         })
         emulatorRumbleManager = EmulatorRumbleManager(this, lifecycleScope, connectedControllerManager)
         emulatorMotionManager = EmulatorMotionManager(this, lifecycleScope, connectedControllerManager)
-        frameRenderCoordinator = FrameRenderCoordinator()
+        frameRenderCoordinator = FrameRenderCoordinator(LocalPlayers::present)
         choreographerFrameRenderer = ChoreographerFrameRendererFactory.createFrameRenderer(frameRenderCoordinator)
         melonTouchHandler = MelonTouchHandler()
         mainScreenRenderer = DSRenderer(this)
@@ -459,7 +463,8 @@ class EmulatorActivity : AppCompatActivity() {
                     if (it == null) {
                         binding.textFps.text = null
                     } else {
-                        binding.textFps.text = getString(R.string.info_fps, it)
+                        val label = if (!LocalPlayers.active) "" else if (LocalPlayers.second) "P2 " else "P1 "
+                        binding.textFps.text = label + getString(R.string.info_fps, it) + " · " + ((it * 100 + 30) / 60) + "%"
                     }
                 }
             }
@@ -857,17 +862,55 @@ class EmulatorActivity : AppCompatActivity() {
         viewModel.pauseEmulator(true)
     }
 
-    private fun showPauseMenu(pauseMenu: PauseMenu) {
-        val options = Array(pauseMenu.options.size) {
-            getString(pauseMenu.options[it].textResource)
+    private fun finishPlayerPicker() {
+        activeOverlays.removeActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !activeOverlays.hasActiveOverlays())
+            viewModel.resumeEmulator()
+    }
+
+    private val playerPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        lifecycleScope.launch {
+            try {
+                if (uri != null) {
+                    val ok = withContext(Dispatchers.IO) {
+                        val doc = androidx.documentfile.provider.DocumentFile.fromSingleUri(applicationContext, uri)
+                        require(doc?.name?.endsWith(".nds", ignoreCase = true) == true)
+                        LocalPlayers.open(uri, LocalPlayers.saveFor(applicationContext, uri))
+                    }
+                    check(ok)
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                android.util.Log.w("LocalPlayers", "Could not start second DS", error)
+                Toast.makeText(this@EmulatorActivity, "Player 2 indisponível. Use modo DS e arquivo .nds sem compactação.", Toast.LENGTH_LONG).show()
+            } finally {
+                finishPlayerPicker()
+            }
         }
+    }
+
+    private fun showPauseMenu(pauseMenu: PauseMenu) {
+        val extras = when {
+            LocalPlayers.active -> listOf(if (LocalPlayers.second) "Controlar Player 1" else "Controlar Player 2", "Encerrar Player 2")
+            viewModel.emulatorState.value is EmulatorState.RunningRom -> listOf("Player 2 · Abrir ROM .nds")
+            else -> emptyList()
+        }
+        val options = (pauseMenu.options.map { getString(it.textResource) } + extras).toTypedArray()
 
         activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
         AlertDialog.Builder(this)
                 .setTitle(R.string.pause)
                 .setItems(options) { _, which ->
-                    val selectedOption = pauseMenu.options[which]
-                    viewModel.onPauseMenuOptionSelected(selectedOption)
+                    if (which < pauseMenu.options.size) {
+                        viewModel.onPauseMenuOptionSelected(pauseMenu.options[which])
+                    } else if (!LocalPlayers.active) {
+                        activeOverlays.addActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
+                        playerPicker.launch(arrayOf("*/*"))
+                    } else {
+                        if (which == pauseMenu.options.size) LocalPlayers.switchPlayer() else LocalPlayers.close()
+                        viewModel.resumeEmulator()
+                    }
                 }
                 .setOnDismissListener {
                     activeOverlays.removeActiveOverlay(EmulatorOverlay.PAUSE_MENU)

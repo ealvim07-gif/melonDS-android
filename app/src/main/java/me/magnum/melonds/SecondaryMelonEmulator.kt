@@ -12,8 +12,8 @@ import java.nio.ByteBuffer
 object SecondaryMelonEmulator {
     external fun setupEmulator(screenshotBuffer: ByteBuffer)
 
-    fun loadRom(romUri: Uri, sramUri: Uri): MelonEmulator.LoadResult {
-        return when (loadRomInternal(romUri.toString(), sramUri.toString())) {
+    fun loadRom(romUri: Uri, sramPath: String): MelonEmulator.LoadResult {
+        return when (loadRomInternal(romUri.toString(), sramPath)) {
             0, 1 -> MelonEmulator.LoadResult.SUCCESS
             2 -> MelonEmulator.LoadResult.NDS_FAILED
             3 -> MelonEmulator.LoadResult.BIOS_FAILED

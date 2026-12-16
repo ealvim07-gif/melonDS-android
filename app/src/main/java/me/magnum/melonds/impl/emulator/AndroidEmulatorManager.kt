@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.MelonEmulator
+import me.magnum.melonds.LocalPlayers
 import me.magnum.melonds.common.PermissionHandler
 import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
 import me.magnum.melonds.common.runtime.ScreenshotFrameBufferProvider
@@ -117,7 +118,7 @@ class AndroidEmulatorManager(
             )
             if (loadResult.isTerminal || !isActive) {
                 cameraManager.stopCurrentCameraSource()
-                MelonEmulator.stopEmulation()
+                LocalPlayers.stop()
                 RomLaunchResult.LaunchFailed(loadResult)
             } else {
                 messageQueue.start()
@@ -135,7 +136,7 @@ class AndroidEmulatorManager(
             val result = MelonEmulator.bootFirmware()
             if (result != MelonEmulator.FirmwareLoadResult.SUCCESS) {
                 cameraManager.stopCurrentCameraSource()
-                MelonEmulator.stopEmulation()
+                LocalPlayers.stop()
                 FirmwareLaunchResult.LaunchFailed(result)
             } else {
                 messageQueue.start()
@@ -160,15 +161,15 @@ class AndroidEmulatorManager(
     }
 
     override fun getFps(): Float {
-        return MelonEmulator.getFPS()
+        return if (LocalPlayers.second) me.magnum.melonds.SecondaryMelonEmulator.getFPS() else MelonEmulator.getFPS()
     }
 
     override suspend fun pauseEmulator() {
-        MelonEmulator.pauseEmulation()
+        LocalPlayers.pause()
     }
 
     override suspend fun resumeEmulator() {
-        MelonEmulator.resumeEmulation()
+        LocalPlayers.resume()
     }
 
     override suspend fun resetEmulator() {
@@ -214,7 +215,7 @@ class AndroidEmulatorManager(
     }
 
     override fun stopEmulator() {
-        MelonEmulator.stopEmulation()
+        LocalPlayers.stop()
         cameraManager.stopCurrentCameraSource()
         messageQueue.stop()
     }
