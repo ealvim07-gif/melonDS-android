@@ -11,6 +11,15 @@ permissions:
   contents: read
 
 jobs:
+  dual-core:
+    name: Dual core radio and homebrew benchmark (Linux x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - run: bash tests/build-host.sh
   build:
     name: Build GitHub Prod Debug APK (ARM64)
     runs-on: ubuntu-latest
