@@ -71,19 +71,6 @@
             </intent-filter>
         </activity>
         <activity
-            android:name=".ui.emulator.SecondaryEmulatorActivity"
-            android:theme="@style/EmulatorTheme"
-            android:label="melonDS Player 2"
-            android:taskAffinity="${applicationId}.player2"
-            android:resizeableActivity="true"
-            android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|keyboard|uiMode"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-        <activity
             android:name=".ui.dsiwaremanager.DSiWareManagerActivity"
             android:label="@string/dsiware_manager"
             android:parentActivityName=".ui.romlist.RomListActivity"
