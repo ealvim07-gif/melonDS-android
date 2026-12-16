@@ -101,8 +101,8 @@ object LocalPlayers {
     @Synchronized fun diagnostics(): String {
         val now = android.os.SystemClock.elapsedRealtime()
         return "Android ${android.os.Build.VERSION.SDK_INT} ${android.os.Build.MODEL} profile=$profile skip=$skip\n" +
-            "epochMs; ageMs=last frame age; presentFPS=valid callbacks; JIT -1 pending 0 off 1 on; SRAM 0 unloaded 1 new 2 loaded\n" +
-            "cpuMs=emulator thread only; wirelessMs and paceMs included in waitMs; rasterSubmit within LCD; GPU hardware time unavailable\n$result\n" +
+            "epochMs; ageMs=last frame age; presentFPS=new textures only; JIT -1 pending 0 off 1 on; SRAM 0 unloaded 1 new 2 loaded\n" +
+            "cpuMs=emulator thread only; wirelessMs and paceMs included in waitMs; rasterSubmit within LCD; gpuIntervalMs=GL elapsed incl. idle, not GPU utilization\n$result\n" +
             SecondaryMelonEmulator.radioStats() + history.joinToString("\n") { (t, line) -> "sampleAgeMs=${now-t} $line" }
     }
 

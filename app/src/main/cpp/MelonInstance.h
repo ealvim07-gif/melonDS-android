@@ -9,6 +9,7 @@
 #include "MelonDS.h"
 #include "SaveManager.h"
 #include "FrameUploadPolicy.h"
+#include "FrameGpuTimer.h"
 #include "RewindManager.h"
 #include "renderer/FrameQueue.h"
 #include "renderer/Renderer.h"
@@ -100,6 +101,7 @@ private:
 
     std::shared_ptr<EmulatorConfiguration> currentConfiguration;
     FrameQueue frameQueue;
+    FrameGpuTimer gpuTimer;
     std::unique_ptr<ScreenshotRenderer> screenshotRenderer;
     RewindManager rewindManager;
     Renderer currentRenderer;

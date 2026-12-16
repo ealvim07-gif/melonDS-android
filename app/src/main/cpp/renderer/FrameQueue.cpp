@@ -90,6 +90,7 @@ void FrameQueue::validateRenderFrame(Frame* frame, int requiredWidth, int requir
 void FrameQueue::pushRenderedFrame(Frame* frame)
 {
     std::unique_lock lock(frameLock);
+    frame->fresh = true;
     presentQueue.push_front(frame);
     presentFrameReadyCondition.notify_one();
 }
@@ -110,13 +111,14 @@ void FrameQueue::clear()
     }
 
     presentQueue.clear();
+    if (previousFrame) freeQueue.push(previousFrame);
     previousFrame = nullptr;
 
     EGLDisplay currentDisplay = eglGetCurrentDisplay();
     for (auto& frame : frames) {
         glDeleteTextures(1, &frame.frameTexture);
-        eglDestroySyncKHR(currentDisplay, frame.renderFence);
-        eglDestroySyncKHR(currentDisplay, frame.presentFence);
+        if (frame.renderFence) eglDestroySyncKHR(currentDisplay, frame.renderFence);
+        if (frame.presentFence) eglDestroySyncKHR(currentDisplay, frame.presentFence);
         frame.frameTexture = 0;
         frame.width = 0;
         frame.height = 0;

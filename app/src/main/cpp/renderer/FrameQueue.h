@@ -16,6 +16,7 @@ using namespace melonDS;
 constexpr std::size_t FRAME_QUEUE_SIZE = 9;
 
 struct Frame {
+    bool fresh{};
     GLuint frameTexture{};
     u32 width{};
     u32 height{};

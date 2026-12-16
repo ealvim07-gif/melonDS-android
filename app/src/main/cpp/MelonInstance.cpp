@@ -1,5 +1,6 @@
 #include "LocalSession.h"
 #include <ctime>
+#include <android/trace.h>
 #include <chrono>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -391,9 +392,16 @@ u32 MelonInstance::runFrame()
     if (!draw) ++meter.omitted;
     const bool sample = before < SessionMeter::benchmarkUntil.load() && frame % 29 == 0;
     NDS::FrameProbe probe{};
+    const bool trace = before < SessionMeter::benchmarkUntil.load() && ATrace_isEnabled();
+    if (trace) ATrace_beginSection(instanceId ? "P2 RunFrame" : "P1 RunFrame");
+    // Offset GPU samples from instrumented CPU frames. Retire the previous query
+    // only on a later sample, so a slow GPU never stalls the emulation thread.
+    const bool timed = before < SessionMeter::benchmarkUntil.load() && frame % 29 == 13
+        && (draw || isRendererAccelerated) && gpuTimer.begin(meter);
     if (sample) nds->Probe = &probe;
     u32 nLines = nds->RunFrame();
     nds->Probe = nullptr;
+    if (trace) ATrace_endSection();
     const auto after = SessionMeter::ns();
     if (nds->GetSysClockCycles(0) >= cyclesBefore) meter.cycles += nds->GetSysClockCycles(0) - cyclesBefore;
     if (!instanceId) retroAchievementsManager->FrameUpdate();
@@ -425,6 +433,7 @@ u32 MelonInstance::runFrame()
     if (needsRewindCapture || needsScreenshot)
         screenshotRenderer->renderScreenshot(&nds->GPU, currentRenderer, renderFrame);
 
+    if (timed) gpuTimer.end();
     bool isSleeping = nds->CPUStop & CPUStop_Sleep;
     if (publish && !isSleeping) [[likely]]
     {
@@ -481,6 +490,7 @@ u32 MelonInstance::runFrame()
 void MelonInstance::stop()
 {
     retroAchievementsManager = nullptr;
+    gpuTimer.release();
     screenshotRenderer->cleanup();
     if (instanceId == 1) frameQueue.clear();
 }

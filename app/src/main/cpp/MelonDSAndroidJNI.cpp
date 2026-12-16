@@ -286,10 +286,13 @@ Java_me_magnum_melonds_MelonEmulator_presentFrame(JNIEnv* env, jobject thiz, jlo
 
     if (presentationFrame != nullptr)
     {
-        eglWaitSyncKHR(currentDisplay, presentationFrame->renderFence, 0);
+        if (!eglWaitSyncKHR(currentDisplay, presentationFrame->renderFence, 0))
+            ++SessionMeter::player[0].egl;
         env->CallVoidMethod(renderFrameCallback, renderFrameMethodId, true, (jint) presentationFrame->frameTexture);
         if (env->ExceptionCheck()) { ++SessionMeter::player[0].jni; return; }
-        ++SessionMeter::player[0].presented;
+        if (presentationFrame->fresh) ++SessionMeter::player[0].presented;
+        else ++SessionMeter::player[0].repeats;
+        presentationFrame->fresh = false;
         EGLSyncKHR presentFence = eglCreateSyncKHR(currentDisplay, EGL_SYNC_FENCE_KHR, nullptr);
         if (!presentFence) ++SessionMeter::player[0].egl;
         presentationFrame->presentFence = presentFence;

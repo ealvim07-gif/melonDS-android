@@ -10,12 +10,14 @@
 namespace SessionMeter {
 using Counter = std::atomic<int64_t>;
 struct Player {
+    Counter gpuNs{}, gpuSamples{}, repeats{};
     Counter omitted{}, wireless{}, pacing{}, compiles{}, invalidations{}, fastMem{-1}, block{-1};
     Counter samples{}, parts[14]{};
     Counter frames{}, presented{}, cycles{}, cpu{}, render{}, wait{}, last{};
     Counter drops{}, timeouts{}, acks{}, egl{}, jni{}, writes{}, errors{};
     std::atomic<int> jit{-1}, renderer{-1}, loaded{0};
     void reset() {
+        gpuNs=0; gpuSamples=0; repeats=0;
         omitted=0; wireless=0; pacing=0; compiles=0; invalidations=0; fastMem=-1; block=-1;
         samples=0;
         for (auto& part : parts) part=0;

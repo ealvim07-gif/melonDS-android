@@ -8,7 +8,7 @@ import java.nio.file.Files
 class PlayerSaveTest {
     @Test fun sampleDoesNotRepeatStaleFps() {
         val meter = FrameSample()
-        val data = LongArray(44)
+        val data = LongArray(47)
         meter.update(data.copyOf())
         data[0]=1000000000L; data[1]=120; data[3]=67027964
         meter.update(data.copyOf())
@@ -19,6 +19,27 @@ class PlayerSaveTest {
         assertEquals(0f, meter.fps, 0.01f)
         assertEquals(0.0, meter.speed, 0.001)
     }
+    @Test fun profileSeparatesRepeatsAndSampledTimes() {
+        val meter = FrameSample()
+        val v = LongArray(47)
+        meter.update(v.copyOf())
+        v[0]=1000000000L
+        v[1]=60
+        v[2]=30
+        v[22]=30
+        v[29]=2
+        v[30]=6000000
+        v[44]=5000000
+        v[45]=2
+        v[46]=30
+        val report = meter.update(v.copyOf())
+        listOf("presentFPS=30.00", "repeats=30", "top=arm9", "arm9=3.000", "gpuIntervalMs=2.5").forEach {
+            assertTrue(report, report.contains(it))
+        }
+        v[0]+=1000000000L
+        assertTrue(meter.update(v).contains("gpuIntervalMs=NA"))
+    }
+
     @Test fun importCloneAndRecover() {
         val dir = Files.createTempDirectory("sram").toFile()
         try {

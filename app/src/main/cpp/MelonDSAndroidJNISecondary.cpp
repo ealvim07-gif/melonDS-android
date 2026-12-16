@@ -273,10 +273,13 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_presentFrame(JNIEnv* env, jobject 
 
     if (presentationFrame != nullptr)
     {
-        eglWaitSyncKHR(currentDisplay, presentationFrame->renderFence, 0);
+        if (!eglWaitSyncKHR(currentDisplay, presentationFrame->renderFence, 0))
+            ++SessionMeter::player[1].egl;
         env->CallVoidMethod(renderFrameCallback, renderFrameMethodId, true, (jint) presentationFrame->frameTexture);
         if (env->ExceptionCheck()) { ++SessionMeter::player[1].jni; return; }
-        ++SessionMeter::player[1].presented;
+        if (presentationFrame->fresh) ++SessionMeter::player[1].presented;
+        else ++SessionMeter::player[1].repeats;
+        presentationFrame->fresh = false;
         EGLSyncKHR presentFence = eglCreateSyncKHR(currentDisplay, EGL_SYNC_FENCE_KHR, nullptr);
         if (!presentFence) ++SessionMeter::player[1].egl;
         presentationFrame->presentFence = presentFence;
@@ -422,7 +425,8 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_counters(JNIEnv* env, jobject, jin
         LocalSession::sent[id].load(), LocalSession::received[id].load(),
         p.omitted.load(), p.wireless.load(), p.pacing.load(), p.compiles.load(),
         p.invalidations.load(), p.fastMem.load(), p.block.load(), p.samples.load(),
-        p.parts[0].load(), p.parts[1].load(), p.parts[2].load(), p.parts[3].load(), p.parts[4].load(), p.parts[5].load(), p.parts[6].load(), p.parts[7].load(), p.parts[8].load(), p.parts[9].load(), p.parts[10].load(), p.parts[11].load(), p.parts[12].load(), p.parts[13].load()
+        p.parts[0].load(), p.parts[1].load(), p.parts[2].load(), p.parts[3].load(), p.parts[4].load(), p.parts[5].load(), p.parts[6].load(), p.parts[7].load(), p.parts[8].load(), p.parts[9].load(), p.parts[10].load(), p.parts[11].load(), p.parts[12].load(), p.parts[13].load(),
+        p.gpuNs.load(), p.gpuSamples.load(), p.repeats.load()
     };
     auto count = sizeof(values)/sizeof(values[0]);
     auto result = env->NewLongArray(count);

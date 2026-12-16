@@ -39,10 +39,12 @@ internal class FrameSample {
                 "${names[it]}=" + String.format(Locale.ROOT, "%.3f", ms[it])
             }
         }
+        val gpu = if (delta(45) > 0) (delta(44)/1e6/delta(45)).toString() else "NA"
         val work = " omitted=${delta(22)} wirelessMs=${delta(23)/1e6} paceMs=${delta(24)/1e6}" +
             " compiled=${delta(25)} invalidated=${delta(26)} fastMem=${v[27]} block=${v[28]}"
         return String.format(Locale.ROOT,
             "dt=%.3fs emuFPS=%.2f presentFPS=%.2f speed=%.1f%% actual=%.3fx cpuMs=%.2f renderSubmitMs=%.2f waitMs=%.2f ",
-            seconds, fps, delta(2)/seconds, speed*100, speed, delta(4)/1e6, delta(5)/1e6, delta(6)/1e6) + status + work + detail
+            seconds, fps, delta(2)/seconds, speed*100, speed, delta(4)/1e6, delta(5)/1e6, delta(6)/1e6) + status + work + detail +
+            " gpuIntervalMs=$gpu gpuSamples=${delta(45)} repeats=${delta(46)}"
     }
 }
