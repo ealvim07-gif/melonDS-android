@@ -34,7 +34,7 @@ using namespace melonDS::Platform;
 class SaveManager
 {
 public:
-    SaveManager(std::string path, bool atomicSave = false);
+    SaveManager(std::string path, bool atomicSave = false, int player = -1);
     ~SaveManager();
 
     std::string GetPath();
@@ -51,6 +51,7 @@ private:
 
     void run();
 
+    const int PlayerId;
     const bool AtomicSave;
     std::string Path;
 

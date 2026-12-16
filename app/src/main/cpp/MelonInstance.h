@@ -94,6 +94,7 @@ private:
     std::unique_ptr<SaveManager> ndsSave;
     std::unique_ptr<SaveManager> gbaSave;
     std::unique_ptr<SaveManager> firmwareSave;
+    int appliedProfile = -1;
     FrameUploadPolicy uploads;
     u32 inputMask;
 

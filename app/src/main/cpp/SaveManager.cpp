@@ -20,11 +20,12 @@
 #include <string.h>
 
 #include "SaveManager.h"
+#include "SessionMeter.h"
 #include <cstdio>
 #include <cstring>
 #include "Platform.h"
 
-SaveManager::SaveManager(std::string path, bool atomicSave) : AtomicSave(atomicSave)
+SaveManager::SaveManager(std::string path, bool atomicSave, int player) : PlayerId(player), AtomicSave(atomicSave)
 {
     SecondaryBuffer = nullptr;
     SecondaryBufferLength = 0;
@@ -191,6 +192,10 @@ void SaveManager::FlushSecondaryBuffer(u8* dst, u32 dstLength)
         }
         if (complete && AtomicSave)
             complete = std::rename(target.c_str(), Path.c_str()) == 0;
+        if (PlayerId >= 0) {
+            auto& stats = SessionMeter::player[PlayerId];
+            if (complete) ++stats.writes; else ++stats.errors;
+        }
         if (!complete)
         {
             if (AtomicSave) std::remove(target.c_str());

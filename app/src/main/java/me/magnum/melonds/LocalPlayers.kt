@@ -15,10 +15,24 @@ object LocalPlayers {
         private set
     @Volatile var second = false
         private set
-    private val history = java.util.ArrayDeque<String>()
+    private val history = java.util.ArrayDeque<Pair<Long,String>>()
+    private val meters = arrayOf(FrameSample(), FrameSample())
+    private var paused = true
+    var profile = 0
+        private set
+    var skip = -1
+        private set
+
+    @Synchronized fun configure(value: Int, frames: Int) {
+        profile = value
+        skip = frames
+        SecondaryMelonEmulator.performance(value, frames)
+        record("profile=$value skip=$frames")
+    }
+
     private fun record(event: String) {
         if (history.size >= 100) history.removeFirst()
-        history.addLast("${android.os.SystemClock.elapsedRealtime()} $event")
+        history.addLast(android.os.SystemClock.elapsedRealtime() to "${System.currentTimeMillis()} $event")
     }
 
     @Synchronized fun sample(): Float {
@@ -26,15 +40,20 @@ object LocalPlayers {
             record("P2 stopped by core")
             close()
         }
-        val fps = MelonEmulator.getFPS()
-        val other = if (active) SecondaryMelonEmulator.getFPS() else 0f
-        record("P1=$fps P2=$other selected=${if (second) 2 else 1}")
-        return if (second) other else fps
+        val p1 = meters[0].update(SecondaryMelonEmulator.counters(0))
+        val p2 = if (active) meters[1].update(SecondaryMelonEmulator.counters(1)) else "off"
+        val memory = android.os.Debug.getPss()
+        record("paused=$paused selected=${if (second) 2 else 1} pssKiB=$memory P1 $p1 P2 $p2 " +
+            SecondaryMelonEmulator.radioStats().trim().replace('\n', ' '))
+        return if (paused) 0f else meters[if (second) 1 else 0].fps
     }
 
-    @Synchronized fun diagnostics(): String =
-        "Android ${android.os.Build.VERSION.SDK_INT} ${android.os.Build.MODEL}\n" +
-            SecondaryMelonEmulator.radioStats() + history.joinToString("\n")
+    @Synchronized fun diagnostics(): String {
+        val now = android.os.SystemClock.elapsedRealtime()
+        return "Android ${android.os.Build.VERSION.SDK_INT} ${android.os.Build.MODEL} profile=$profile skip=$skip\n" +
+            "epochMs; ageMs=last frame age; presentFPS=valid callbacks; JIT -1 pending 0 off 1 on; SRAM 0 unloaded 1 new 2 loaded\n" +
+            SecondaryMelonEmulator.radioStats() + history.joinToString("\n") { (t, line) -> "sampleAgeMs=${now-t} $line" }
+    }
 
     private val held = mutableSetOf<Input>()
 
@@ -92,6 +111,7 @@ object LocalPlayers {
             SecondaryMelonEmulator.setupEmulator(memory)
             if (SecondaryMelonEmulator.loadRom(uri, save.absolutePath).isTerminal ||
                 !SecondaryMelonEmulator.startEmulation()) return false
+            meters[1].clear()
             active = true
             switchPlayer()
             return true
@@ -123,16 +143,25 @@ object LocalPlayers {
 
     @Synchronized fun stop() {
         close()
+        meters.forEach { it.clear() }
         held.clear()
         MelonEmulator.stopEmulation()
     }
 
     @Synchronized fun pause() {
+        paused = true
         MelonEmulator.pauseEmulation()
         if (active) SecondaryMelonEmulator.pauseEmulation()
     }
 
     @Synchronized fun resume() {
+        if (paused) {
+            paused = false
+            for (id in 0..(if (active) 1 else 0)) {
+                meters[id].clear()
+                meters[id].update(SecondaryMelonEmulator.counters(id))
+            }
+        }
         if (active) SecondaryMelonEmulator.resumeEmulation()
         MelonEmulator.resumeEmulation()
     }

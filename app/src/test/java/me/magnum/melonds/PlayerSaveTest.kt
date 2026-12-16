@@ -6,6 +6,19 @@ import java.io.File
 import java.nio.file.Files
 
 class PlayerSaveTest {
+    @Test fun sampleDoesNotRepeatStaleFps() {
+        val meter = FrameSample()
+        val data = LongArray(22)
+        meter.update(data.copyOf())
+        data[0]=1000000000L; data[1]=120; data[3]=67027964
+        meter.update(data.copyOf())
+        assertEquals(120f, meter.fps, 0.01f)
+        assertEquals(2.0, meter.speed, 0.001)
+        data[0]+=1000000000L
+        meter.update(data)
+        assertEquals(0f, meter.fps, 0.01f)
+        assertEquals(0.0, meter.speed, 0.001)
+    }
     @Test fun importCloneAndRecover() {
         val dir = Files.createTempDirectory("sram").toFile()
         try {

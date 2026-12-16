@@ -250,6 +250,7 @@ Java_me_magnum_melonds_MelonEmulator_startEmulation(JNIEnv* env, jobject thiz)
     fps = 0;
     limitFps = true;
     targetFps = 60;
+    SessionMeter::requested = 60;
     LocalSession::fastForward = false;
     isFastForwardEnabled = false;
 
@@ -291,7 +292,10 @@ Java_me_magnum_melonds_MelonEmulator_presentFrame(JNIEnv* env, jobject thiz, jlo
     {
         eglWaitSyncKHR(currentDisplay, presentationFrame->renderFence, 0);
         env->CallVoidMethod(renderFrameCallback, renderFrameMethodId, true, (jint) presentationFrame->frameTexture);
+        if (env->ExceptionCheck()) { ++SessionMeter::player[0].jni; return; }
+        ++SessionMeter::player[0].presented;
         EGLSyncKHR presentFence = eglCreateSyncKHR(currentDisplay, EGL_SYNC_FENCE_KHR, nullptr);
+        if (!presentFence) ++SessionMeter::player[0].egl;
         presentationFrame->presentFence = presentFence;
     }
     else
@@ -540,9 +544,11 @@ Java_me_magnum_melonds_MelonEmulator_setFastForwardEnabled(JNIEnv* env, jobject 
     if (enabled) {
         limitFps = fastForwardSpeedMultiplier > 0;
         targetFps = 60 * fastForwardSpeedMultiplier;
+        SessionMeter::requested = targetFps.load();
     } else {
         limitFps = true;
         targetFps = 60;
+        SessionMeter::requested = 60;
     }
 
     if (performanceHintSession != nullptr) {
@@ -580,6 +586,7 @@ Java_me_magnum_melonds_MelonEmulator_updateEmulatorConfiguration(JNIEnv* env, jo
     if (isFastForwardEnabled) {
         limitFps = fastForwardSpeedMultiplier > 0;
         targetFps = 60 * fastForwardSpeedMultiplier;
+        SessionMeter::requested = targetFps.load();
 
         if (performanceHintSession != nullptr) {
             if (fastForwardSpeedMultiplier > 0) {
@@ -680,11 +687,13 @@ void* emulate(void*)
         double delay = currentTick - lastTick;
 
         // All times are in ms
-        double frameTimeStep = (double) nLines / (std::max(1, targetFps.load()) * 263.0) * 1000.0;
+        const bool wireless = SessionMeter::paired.load();
+        const int target = wireless ? 60 : std::max(1, targetFps.load());
+        double frameTimeStep = (double) nLines / (target * 263.0) * 1000.0;
         if (frameTimeStep < 1)
             frameTimeStep = 1;
 
-        if (limitFps)
+        if (wireless || limitFps)
         {
             frameLimitError += frameTimeStep - delay;
             if (frameLimitError < -frameTimeStep)
@@ -700,6 +709,7 @@ void* emulate(void*)
                 };
                 clock_nanosleep(CLOCK_MONOTONIC, 0, &sleepTime, nullptr);
                 double timeAfterSleep = getCurrentMillis();
+                SessionMeter::player[0].wait += int64_t((timeAfterSleep-currentTick)*1e6);
                 frameLimitError -= timeAfterSleep - currentTick;
                 currentTick = timeAfterSleep;
             }

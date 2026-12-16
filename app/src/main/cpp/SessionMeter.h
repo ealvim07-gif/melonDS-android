@@ -1,0 +1,48 @@
+#pragma once
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <thread>
+#include <time.h>
+
+namespace SessionMeter {
+using Counter = std::atomic<int64_t>;
+struct Player {
+    Counter frames{}, presented{}, cycles{}, cpu{}, render{}, wait{}, last{};
+    Counter drops{}, timeouts{}, acks{}, egl{}, jni{}, writes{}, errors{};
+    std::atomic<int> jit{-1}, renderer{-1}, loaded{0};
+    void reset() {
+        frames=0; presented=0; cycles=0; cpu=0; render=0; wait=0; last=0;
+        drops=0; timeouts=0; acks=0; egl=0; jni=0; writes=0; errors=0;
+        jit=-1; renderer=-1; loaded=0;
+    }
+};
+inline Player player[2];
+inline int64_t ns(clockid_t clock=CLOCK_MONOTONIC) {
+    timespec t{};
+    clock_gettime(clock,&t);
+    return int64_t(t.tv_sec)*1000000000+t.tv_nsec;
+}
+inline std::atomic<int> profile{0}, skip{-1}, requested{60};
+inline std::atomic_bool paired{false};
+inline Counter baseline[2]{};
+inline void pair(bool ready) {
+    if (ready && !paired.load()) {
+        for(int i=0;i<2;++i) baseline[i]=player[i].cycles.load();
+    }
+    paired=ready;
+}
+// Bound catch-up without holding the radio gate or blocking a peer indefinitely.
+inline void pace(int id) {
+    if(!paired.load()) return;
+    const auto start=ns();
+    const int other=1-id;
+    auto lead=[&] {
+        return player[id].cycles.load()-baseline[id].load()-
+              (player[other].cycles.load()-baseline[other].load());
+    };
+    while(paired.load() && lead()>2*560190 && ns()-start<16000000)
+        std::this_thread::sleep_for(std::chrono::microseconds(400));
+    player[id].wait+=ns()-start;
+}
+}

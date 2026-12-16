@@ -105,6 +105,7 @@ namespace
                 };
                 clock_nanosleep(CLOCK_MONOTONIC, 0, &sleepTime, nullptr);
                 double timeAfterSleep = secondaryNowMs();
+                SessionMeter::player[1].wait += int64_t((timeAfterSleep-currentTick)*1e6);
                 frameLimitError -= timeAfterSleep - currentTick;
                 currentTick = timeAfterSleep;
             }
@@ -256,7 +257,10 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_presentFrame(JNIEnv* env, jobject 
     {
         eglWaitSyncKHR(currentDisplay, presentationFrame->renderFence, 0);
         env->CallVoidMethod(renderFrameCallback, renderFrameMethodId, true, (jint) presentationFrame->frameTexture);
+        if (env->ExceptionCheck()) { ++SessionMeter::player[1].jni; return; }
+        ++SessionMeter::player[1].presented;
         EGLSyncKHR presentFence = eglCreateSyncKHR(currentDisplay, EGL_SYNC_FENCE_KHR, nullptr);
+        if (!presentFence) ++SessionMeter::player[1].egl;
         presentationFrame->presentFence = presentFence;
     }
     else
@@ -371,5 +375,31 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_radioStats(JNIEnv* env, jobject)
             + " rx=" + std::to_string(LocalSession::received[i].load()) + "\n";
     }
     return env->NewStringUTF(stats.c_str());
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_performance(JNIEnv*, jobject, jint profile, jint skip)
+{
+    if (profile >= 0 && profile <= 2) SessionMeter::profile = profile;
+    if (skip >= -1 && skip <= 3) SessionMeter::skip = skip;
+}
+
+JNIEXPORT jlongArray JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_counters(JNIEnv* env, jobject, jint id)
+{
+    if (id < 0 || id > 1) return nullptr;
+    const auto& p = SessionMeter::player[id];
+    jlong values[] = {
+        SessionMeter::ns(), p.frames.load(), p.presented.load(), p.cycles.load(),
+        p.cpu.load(), p.render.load(), p.wait.load(), p.last.load(),
+        p.jit.load(), p.renderer.load(), p.loaded.load(), p.writes.load(), p.errors.load(),
+        p.egl.load(), p.jni.load(), p.drops.load(), p.timeouts.load(), p.acks.load(),
+        id ? 60 : SessionMeter::requested.load(), SessionMeter::paired.load(),
+        LocalSession::sent[id].load(), LocalSession::received[id].load()
+    };
+    auto count = sizeof(values)/sizeof(values[0]);
+    auto result = env->NewLongArray(count);
+    if (result) env->SetLongArrayRegion(result, 0, count, values);
+    return result;
 }
 }

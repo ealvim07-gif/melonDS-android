@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include "SessionMeter.h"
 #include <mutex>
 #include <shared_mutex>
 #include "net/MPInterface.h"
@@ -22,5 +23,6 @@ inline void enable(bool local) {
                 if (radio[i]) MPInterface::Get().Begin(i);
     }
     if (!local) radio[1] = false;
+    SessionMeter::pair(local && radio[0] && radio[1]);
 }
 }

@@ -49,6 +49,8 @@ jobs:
 
       - name: Build debug APK
         run: |
+          mkdir -p app/src/main/assets
+          printf 'app=%s core=%s\n' "$GITHUB_SHA" "$(git -C melonDS-android-lib rev-parse HEAD)" >app/src/main/assets/build-revisions.txt
           chmod +x ./gradlew
           set -o pipefail
           for delay in 30 90 0; do

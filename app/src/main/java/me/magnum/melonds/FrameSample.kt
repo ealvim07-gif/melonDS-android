@@ -1,0 +1,37 @@
+package me.magnum.melonds
+
+import java.util.Locale
+
+/** Counter snapshots are monotonic nanoseconds. No emulator callbacks are needed per frame. */
+internal class FrameSample {
+    private var previous: LongArray? = null
+    var fps = 0f
+        private set
+    var speed = 0.0
+        private set
+
+    fun clear() { previous = null; fps = 0f; speed = 0.0 }
+
+    fun update(v: LongArray): String {
+        val old = previous
+        previous = v
+        val age = if (v[7] == 0L) -1 else (v[0] - v[7]).coerceAtLeast(0) / 1_000_000
+        val renderer = listOf("SW", "OpenGL", "Compute").getOrNull(v[9].toInt()) ?: "pending"
+        val requested = if (v[18] <= 0) "unlimited" else "${v[18]/60.0}x"
+        val status = "ageMs=$age renderer=$renderer JIT=${v[8]} requested=$requested paired=${v[19]} " +
+            "sram=${v[10]} writes=${v[11]} writeErrors=${v[12]} eglErrors=${v[13]} jniErrors=${v[14]} " +
+            "tx=${v[20]} rx=${v[21]} txRejected=${v[15]} timeoutEstimate=${v[16]} ackTx=${v[17]}"
+        if (old == null || v[0] <= old[0] || v[1] < old[1]) {
+            fps = 0f
+            speed = 0.0
+            return "baseline $status"
+        }
+        val seconds = (v[0] - old[0]) / 1e9
+        fun delta(i: Int) = (v[i] - old[i]).coerceAtLeast(0)
+        fps = (delta(1) / seconds).toFloat()
+        speed = delta(3) / seconds / 33513982.0
+        return String.format(Locale.ROOT,
+            "dt=%.3fs emuFPS=%.2f presentFPS=%.2f speed=%.1f%% actual=%.3fx cpuMs=%.2f renderSubmitMs=%.2f waitMs=%.2f ",
+            seconds, fps, delta(2)/seconds, speed*100, speed, delta(4)/1e6, delta(5)/1e6, delta(6)/1e6) + status
+    }
+}

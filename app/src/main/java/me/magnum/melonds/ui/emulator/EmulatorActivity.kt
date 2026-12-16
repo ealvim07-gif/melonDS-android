@@ -866,7 +866,9 @@ class EmulatorActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 if (uri != null) withContext(Dispatchers.IO) {
-                    val report = LocalPlayers.diagnostics()
+                    val revisions = runCatching { assets.open("build-revisions.txt").bufferedReader().use { it.readText() } }
+                        .getOrDefault("local build\n")
+                    val report = revisions + LocalPlayers.diagnostics()
                     checkNotNull(contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use { it.write(report) }
                 }
             } catch (cancel: CancellationException) {
@@ -973,13 +975,30 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
+    private fun performanceOptions() {
+        activeOverlays.addActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
+        val choices = arrayOf("Equilibrado · resolução configurada", "Desempenho máximo · 1×", "Multiplayer · 1× e envio reduzido", "Frameskip SW · automático", "Frameskip SW · desligado", "Frameskip SW · 1", "Frameskip SW · 2", "Frameskip SW · 3")
+        AlertDialog.Builder(this)
+            .setTitle("Perfil ${LocalPlayers.profile} · Frameskip ${LocalPlayers.skip}")
+            .setItems(choices) { _, index ->
+                when (index) {
+                    0 -> LocalPlayers.configure(0, -1)
+                    1 -> LocalPlayers.configure(1, -1)
+                    2 -> LocalPlayers.configure(2, 1)
+                    else -> LocalPlayers.configure(LocalPlayers.profile, index - 4)
+                }
+            }
+            .setOnDismissListener { finishPlayerPicker() }
+            .show()
+    }
+
     private fun showPauseMenu(pauseMenu: PauseMenu) {
         val extras = when {
             LocalPlayers.active -> listOf(if (LocalPlayers.second) "Controlar Player 1" else "Controlar Player 2", "Encerrar Player 2", "Exportar save do Player 2")
             viewModel.emulatorState.value is EmulatorState.RunningRom -> listOf("Player 2 · Abrir ROM .nds")
             else -> emptyList()
         }
-        val options = (pauseMenu.options.map { getString(it.textResource) } + extras + "Exportar diagnóstico").toTypedArray()
+        val options = (pauseMenu.options.map { getString(it.textResource) } + extras + "Desempenho e frameskip" + "Exportar diagnóstico").toTypedArray()
 
         activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
         AlertDialog.Builder(this)
@@ -987,6 +1006,8 @@ class EmulatorActivity : AppCompatActivity() {
                 .setItems(options) { _, which ->
                     if (which < pauseMenu.options.size) {
                         viewModel.onPauseMenuOptionSelected(pauseMenu.options[which])
+                    } else if (which == options.lastIndex - 1) {
+                        performanceOptions()
                     } else if (which == options.lastIndex) {
                         activeOverlays.addActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
                         exportStats.launch("melonDS.txt")

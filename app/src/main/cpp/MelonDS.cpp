@@ -312,6 +312,7 @@ namespace MelonDSAndroid
             else
             {
                 Platform::Log(Platform::LogLevel::Error, "Failed to create OpenGL context for instance %d", instanceId);
+                ++SessionMeter::player[1].egl;
                 secondaryContext->DeInit(false);
                 delete secondaryContext;
                 return false;
@@ -334,6 +335,7 @@ namespace MelonDSAndroid
             std::shared_lock guard(LocalSession::gate);
             MPInterface::Get().Process();
         }
+        SessionMeter::pace(instanceId);
         return instance->runFrame();
     }
 

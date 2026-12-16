@@ -20,6 +20,10 @@
 #include "Platform.h"
 #include "SDCardArgsBuilder.h"
 
+#if defined(__aarch64__) && !defined(JIT_ENABLED)
+#error "ARM64 build is missing the JIT"
+#endif
+
 using namespace std;
 using namespace melonDS;
 using namespace melonDS::Platform;
@@ -39,6 +43,7 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
     rewindManager(instanceId == 0 && configuration->rewindEnabled, configuration->rewindLengthSeconds, configuration->rewindCaptureSpacingSeconds, kRewindBufferSize, kRewindScreenshotSize)
 {
     // Software renderer is always used during initialisation. Actual renderer will be set of first frame run
+    SessionMeter::player[instanceId].reset();
     currentRenderer = Renderer::Software;
     isRenderConfigurationDirty = true;
     inputMask = 0xFFF;
@@ -160,7 +165,8 @@ bool MelonInstance::loadRom(std::string romPath, std::string sramPath)
     }
 
     nds->SetNDSCart(std::move(cart));
-    ndsSave = std::make_unique<SaveManager>(sramPath, instanceId == 1);
+    ndsSave = std::make_unique<SaveManager>(sramPath, instanceId == 1, instanceId);
+    SessionMeter::player[instanceId].loaded = sramFileLength ? 2 : 1;
 
     return true;
 }
@@ -301,8 +307,13 @@ void MelonInstance::reset()
 
 u32 MelonInstance::runFrame()
 {
-    if (isRenderConfigurationDirty)
+    auto& meter = SessionMeter::player[instanceId];
+    const auto cpuStart = SessionMeter::ns(CLOCK_THREAD_CPUTIME_ID);
+    const auto renderStart = SessionMeter::ns();
+    const int profile = SessionMeter::profile.load();
+    if (isRenderConfigurationDirty || appliedProfile != profile)
     {
+        appliedProfile = profile;
         updateRenderer();
         isRenderConfigurationDirty = false;
     }
@@ -318,7 +329,7 @@ u32 MelonInstance::runFrame()
     else if (currentRenderer == Renderer::Compute)
     {
         auto computeRenderSettings = static_cast<ComputeRenderSettings&>(*currentConfiguration->renderSettings);
-        int scale = computeRenderSettings.scale;
+        int scale = appliedProfile ? 1 : computeRenderSettings.scale;
         screenWidth = 256 * scale;
         screenHeight = (192 + 1) * scale;
     }
@@ -328,24 +339,27 @@ u32 MelonInstance::runFrame()
         screenHeight = 192 + 1;
     }
 
-    Frame* renderFrame = frameQueue.getRenderFrame();
-
-    EGLDisplay currentDisplay = eglGetCurrentDisplay();
-    // Delete old render fence
-    if (renderFrame->renderFence)
+    const bool hidden = LocalSession::showSecond.load() != (instanceId == 1);
+    const bool fast = !instanceId && LocalSession::fastForward.load() && !SessionMeter::paired.load();
+    const int skip = SessionMeter::skip.load();
+    const bool accelerated = nds->GPU.GetRenderer3D().Accelerated;
+    const bool publish = accelerated || (!hidden && (skip < 0 ?
+        uploads.upload(false, fast, renderStart) : frame % (skip + 1) == 0));
+    Frame* renderFrame = nullptr;
+    EGLDisplay currentDisplay = EGL_NO_DISPLAY;
+    if (publish)
     {
-        eglDestroySyncKHR(currentDisplay, renderFrame->renderFence);
-        renderFrame->renderFence = 0;
+        renderFrame = frameQueue.getRenderFrame();
+        currentDisplay = eglGetCurrentDisplay();
+        if (renderFrame->renderFence)
+        {
+            eglDestroySyncKHR(currentDisplay, renderFrame->renderFence);
+            renderFrame->renderFence = 0;
+        }
+        if (renderFrame->presentFence && !eglWaitSyncKHR(currentDisplay, renderFrame->presentFence, 0))
+            ++meter.egl;
+        frameQueue.validateRenderFrame(renderFrame, screenWidth, screenHeight * 2);
     }
-
-    // Ensure presentation is finished
-    if (renderFrame->presentFence)
-    {
-        eglWaitSyncKHR(currentDisplay, renderFrame->presentFence, 0);
-    }
-
-    // Validate frame after ensuring that the frame has finished presenting
-    frameQueue.validateRenderFrame(renderFrame, screenWidth, screenHeight * 2);
 
     [[unlikely]] if (nds->GPU.GetRenderer3D().NeedsShaderCompile())
     {
@@ -366,13 +380,15 @@ u32 MelonInstance::runFrame()
         nds->GPU.GetRenderer3D().SetOutputTexture(backBuffer, renderFrame->frameTexture);
     }
 
+    meter.jit = nds->IsJITEnabled();
+    meter.renderer = static_cast<int>(currentRenderer);
+    const auto before = SessionMeter::ns();
+    const auto cyclesBefore = nds->GetSysClockCycles(0);
     u32 nLines = nds->RunFrame();
+    const auto after = SessionMeter::ns();
+    if (nds->GetSysClockCycles(0) >= cyclesBefore) meter.cycles += nds->GetSysClockCycles(0) - cyclesBefore;
     retroAchievementsManager->FrameUpdate();
 
-    const bool hidden = LocalSession::showSecond.load(std::memory_order_relaxed) != (instanceId == 1);
-    const bool fast = instanceId == 0 && LocalSession::fastForward.load(std::memory_order_relaxed);
-    const bool publish = isRendererAccelerated || uploads.upload(hidden, fast,
-        fast ? chrono::duration_cast<chrono::nanoseconds>(chrono::steady_clock::now().time_since_epoch()).count() : 0);
     if (!isRendererAccelerated && publish)
     {
         int frontbuf = nds->GPU.FrontBuffer;
@@ -393,13 +409,15 @@ u32 MelonInstance::runFrame()
     if (publish && !isSleeping) [[likely]]
     {
         renderFrame->renderFence = eglCreateSyncKHR(currentDisplay, EGL_SYNC_FENCE_KHR, nullptr);
+        if (!renderFrame->renderFence) ++meter.egl;
         glFlush();
         frameQueue.pushRenderedFrame(renderFrame);
     }
-    else
+    else if (renderFrame)
     {
         frameQueue.discardRenderedFrame(renderFrame);
     }
+    meter.render += before - renderStart + SessionMeter::ns() - after;
 
     if (ndsSave)
         ndsSave->CheckFlush();
@@ -423,6 +441,9 @@ u32 MelonInstance::runFrame()
         saveRewindState(nextRewindState);
     }
 
+    meter.cpu += SessionMeter::ns(CLOCK_THREAD_CPUTIME_ID) - cpuStart;
+    meter.last = SessionMeter::ns();
+    ++meter.frames;
     return nLines;
 }
 
@@ -710,13 +731,13 @@ void MelonInstance::updateRenderer()
         case Renderer::OpenGl:
         {
             auto glRenderSettings = static_cast<OpenGlRenderSettings&>(*currentConfiguration->renderSettings);
-            static_cast<GLRenderer&>(nds->GPU.GetRenderer3D()).SetRenderSettings(glRenderSettings.betterPolygons, glRenderSettings.scale);
+            static_cast<GLRenderer&>(nds->GPU.GetRenderer3D()).SetRenderSettings(glRenderSettings.betterPolygons, appliedProfile ? 1 : glRenderSettings.scale);
             break;
         }
         case Renderer::Compute:
         {
             auto computeRenderSettings = static_cast<ComputeRenderSettings&>(*currentConfiguration->renderSettings);
-            static_cast<ComputeRenderer&>(nds->GPU.GetRenderer3D()).SetRenderSettings(computeRenderSettings.scale,computeRenderSettings.highResCoordinates);
+            static_cast<ComputeRenderer&>(nds->GPU.GetRenderer3D()).SetRenderSettings(appliedProfile ? 1 : computeRenderSettings.scale,computeRenderSettings.highResCoordinates);
             break;
         }
         default: __builtin_unreachable();

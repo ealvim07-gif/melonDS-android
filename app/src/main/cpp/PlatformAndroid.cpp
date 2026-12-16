@@ -393,6 +393,7 @@ namespace Platform
         std::unique_lock guard(LocalSession::gate);
         LocalSession::radio[emulatorInstance->getInstanceId()] = true;
         MPInterface::Get().Begin(emulatorInstance->getInstanceId());
+        SessionMeter::pair(MPInterface::GetType()==MPInterface_Local && LocalSession::radio[0] && LocalSession::radio[1]);
     }
 
     void MP_End(void* userdata)
@@ -401,6 +402,7 @@ namespace Platform
         std::unique_lock guard(LocalSession::gate);
         LocalSession::radio[emulatorInstance->getInstanceId()] = false;
         MPInterface::Get().End(emulatorInstance->getInstanceId());
+        SessionMeter::pair(false);
     }
 
     int MP_SendPacket(u8* data, int len, u64 timestamp, void* userdata)
@@ -408,8 +410,10 @@ namespace Platform
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
         std::shared_lock guard(LocalSession::gate);
         const int id = emulatorInstance->getInstanceId();
+        if (len > 2048) { ++SessionMeter::player[id].drops; return 0; }
         const auto result = MPInterface::Get().SendPacket(id, data, len, timestamp);
         if (result > 0) ++LocalSession::sent[id];
+        else if (len && MPInterface::GetType()==MPInterface_Local) ++SessionMeter::player[id].drops;
         return result;
     }
 
@@ -428,8 +432,10 @@ namespace Platform
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
         std::shared_lock guard(LocalSession::gate);
         const int id = emulatorInstance->getInstanceId();
+        if (len > 2048) { ++SessionMeter::player[id].drops; return 0; }
         const auto result = MPInterface::Get().SendCmd(id, data, len, timestamp);
         if (result > 0) ++LocalSession::sent[id];
+        else if (len && MPInterface::GetType()==MPInterface_Local) ++SessionMeter::player[id].drops;
         return result;
     }
 
@@ -438,8 +444,10 @@ namespace Platform
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
         std::shared_lock guard(LocalSession::gate);
         const int id = emulatorInstance->getInstanceId();
+        if (len > 2048) { ++SessionMeter::player[id].drops; return 0; }
         const auto result = MPInterface::Get().SendReply(id, data, len, timestamp, aid);
         if (result > 0) ++LocalSession::sent[id];
+        else if (len && MPInterface::GetType()==MPInterface_Local) ++SessionMeter::player[id].drops;
         return result;
     }
 
@@ -448,8 +456,11 @@ namespace Platform
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
         std::shared_lock guard(LocalSession::gate);
         const int id = emulatorInstance->getInstanceId();
+        if (len > 2048) { ++SessionMeter::player[id].drops; return 0; }
         const auto result = MPInterface::Get().SendAck(id, data, len, timestamp);
         if (result > 0) ++LocalSession::sent[id];
+        else if (len && MPInterface::GetType()==MPInterface_Local) ++SessionMeter::player[id].drops;
+        if (result>0) ++SessionMeter::player[id].acks;
         return result;
     }
 
@@ -458,8 +469,13 @@ namespace Platform
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
         std::shared_lock guard(LocalSession::gate);
         const int id = emulatorInstance->getInstanceId();
+        const auto begin = SessionMeter::ns();
+        const auto timeout = MPInterface::Get().GetRecvTimeout();
         const auto result = MPInterface::Get().RecvHostPacket(id, data, timestamp);
         if (result > 0) ++LocalSession::received[id];
+        const auto elapsed = SessionMeter::ns() - begin;
+        SessionMeter::player[id].wait += elapsed;
+        if (!result && timeout>0 && elapsed>=timeout*1000000LL) ++SessionMeter::player[id].timeouts;
         return result;
     }
 
@@ -468,8 +484,13 @@ namespace Platform
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
         std::shared_lock guard(LocalSession::gate);
         const int id = emulatorInstance->getInstanceId();
+        const auto begin = SessionMeter::ns();
+        const auto timeout = MPInterface::Get().GetRecvTimeout();
         const auto result = MPInterface::Get().RecvReplies(id, data, timestamp, aidmask);
         if (result > 0) ++LocalSession::received[id];
+        const auto elapsed = SessionMeter::ns() - begin;
+        SessionMeter::player[id].wait += elapsed;
+        if (!result && timeout>0 && elapsed>=timeout*1000000LL) ++SessionMeter::player[id].timeouts;
         return result;
     }
 
