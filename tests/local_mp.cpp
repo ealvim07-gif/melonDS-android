@@ -60,6 +60,13 @@ int main() {
     }
     LocalSession::fastForward=false;
     assert(LocalSession::target(1)==60);
+    FrameUploadPolicy adaptive;
+    adaptive.observe(30000000);
+    assert(adaptive.show(false,false,2,-1,0));
+    assert(!adaptive.show(false,false,2,-1,1));
+    assert(!adaptive.show(true,false,2,-1,2));
+    assert(adaptive.show(false,false,2,-1,3));
+    assert(adaptive.show(false,false,0,0,4));
     FrameUploadPolicy policy;
     int uploads = 0;
     for (int i=0;i<240;++i) {

@@ -7,6 +7,8 @@
 #include <thread>
 #include <unistd.h>
 #include "NDS.h"
+#include "GPU3D_Soft.h"
+#include "ARM.h"
 #include "net/LocalMP.h"
 
 using namespace melonDS;
@@ -118,9 +120,82 @@ static void checkLink(Wifi& sender, Wifi& receiver, int token) {
     assert(receiver.RXBuffer[36]==token);
 }
 
+// Compare the same homebrew on two DS cores. Interpret every graphics mode,
+// including LCDC capture, then compare both screens after restoring presentation.
+static void verifyDisplay(bool threaded) {
+    int ids[]={0,1};
+    auto a=boot(ids[0],true), b=boot(ids[1],true);
+    for(auto ds:{a.get(),b.get()}) {
+        auto& gpu=ds->GPU;
+        static_cast<SoftRenderer&>(gpu.GetRenderer3D()).SetThreaded(threaded,gpu);
+        gpu.MapVRAM_AB(0,0x80);
+        gpu.Palette[0]=0x1f;
+        gpu.GPU2D_B.SetEnabled(true);
+    }
+    b->SPU.DiscardHostOutput=true;
+    for(int i=0;i<96;++i) {
+        const bool capture=i%9==0;
+        const bool omit=i%3!=2;
+        b->GPU.OmitDisplay=omit;
+        NDS::FrameProbe probe{};
+        b->Probe=&probe;
+        for(auto ds:{a.get(),b.get()}) {
+            auto& gpu=ds->GPU;
+            for(auto unit:{&gpu.GPU2D_A,&gpu.GPU2D_B}) {
+                unit->DispCnt=0x1ff00 | (i&7);
+                unit->BGRotB[0]=2; unit->BGRotD[1]=-3;
+                unit->BGMosaicSize[1]=4;
+                unit->OBJMosaicSize[1]=2;
+            }
+            if(capture) gpu.GPU2D_A.CaptureCnt=0x80300000;
+            assert(ds->RunFrame()==263);
+        }
+        b->Probe=nullptr;
+        assert(probe.arm9 && probe.arm7 && probe.lcd && probe.spu);
+        assert(a->GetSysClockCycles(0)==b->GetSysClockCycles(0));
+        assert(a->ARM9.R[0]==b->ARM9.R[0] && a->ARM7.R[0]==b->ARM7.R[0]);
+        assert(!memcmp(a->GPU.VRAM_A,b->GPU.VRAM_A,sizeof(a->GPU.VRAM_A)));
+        if(capture) assert(a->GPU.VRAM_A[0] || a->GPU.VRAM_A[1]);
+        auto& x=a->GPU.GPU2D_A; auto& y=b->GPU.GPU2D_A;
+        assert(!memcmp(x.BGXRefInternal,y.BGXRefInternal,sizeof(x.BGXRefInternal)));
+        assert(!memcmp(x.BGYRefInternal,y.BGYRefInternal,sizeof(x.BGYRefInternal)));
+        assert(x.BGMosaicY==y.BGMosaicY && x.Win0Active==y.Win0Active);
+        if(!omit) for(int screen=0;screen<2;++screen)
+            assert(!memcmp(a->GPU.Framebuffer[a->GPU.FrontBuffer][screen].get(),
+                           b->GPU.Framebuffer[b->GPU.FrontBuffer][screen].get(),256*192*4));
+    }
+    printf("capture, CPU counters, resume images and scanline state passed threaded=%d\n",threaded);
+}
+
+static void throughput(int count, bool omit, bool threaded) {
+    int ids[]={0,1};
+    auto a=boot(ids[0],true);
+    auto b=count==2 ? boot(ids[1],true) : nullptr;
+    auto run=[&](NDS& ds, bool hidden) {
+        static_cast<SoftRenderer&>(ds.GPU.GetRenderer3D()).SetThreaded(threaded,ds.GPU);
+        ds.SPU.DiscardHostOutput=hidden && omit;
+        for(int i=0;i<360;i++) {
+            ds.GPU.OmitDisplay=omit && (hidden || (count==1 && (i%3)!=2));
+            assert(ds.RunFrame()==263);
+        }
+    };
+    auto start=Platform::GetUSCount();
+    std::thread peer;
+    if(b) peer=std::thread(run,std::ref(*b),true);
+    run(*a,false);
+    if(b) peer.join();
+    printf("display cores=%d skip=%d threaded=%d fps=%.2f\n",count,omit,threaded,360e6/(Platform::GetUSCount()-start));
+    fflush(stdout);
+}
+
 int main() {
     LocalMP mp;
     linkMP=&mp;
+    for(bool threaded:{false,true}) {
+        verifyDisplay(threaded);
+        for(int count:{1,2}) for(bool skip:{false,true}) throughput(count,skip,threaded);
+    }
+    if (getenv("DISPLAY_ONLY")) return 0;
     int ids[]={0,1};
     for(bool jit: {false,true}) for(int count: {1,2}) {
         auto a=boot(ids[0],jit);

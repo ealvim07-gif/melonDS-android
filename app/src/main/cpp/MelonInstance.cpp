@@ -85,6 +85,7 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
     // All instances have a RetroAchievements manager, but only the first instance will actually load achievements
     retroAchievementsManager = std::make_unique<RetroAchievements::RetroAchievementsManager>(nds);
 
+    nds->SPU.DiscardHostOutput = instanceId == 1;
     nds->Reset();
     setBatteryLevels();
     setDateTime();
@@ -342,12 +343,15 @@ u32 MelonInstance::runFrame()
     const bool hidden = LocalSession::showSecond.load() != (instanceId == 1);
     const bool fast = LocalSession::target(instanceId) != 60;
     const int skip = SessionMeter::skip.load();
-    const bool accelerated = nds->GPU.GetRenderer3D().Accelerated;
-    const bool publish = accelerated || (!hidden && (skip < 0 ?
-        uploads.upload(false, fast, renderStart) : frame % (skip + 1) == 0));
+    // Decide before scanline zero, including screenshot and rewind consumers.
+    const bool needsRewindCapture = instanceId == 0 && rewindManager.ShouldCaptureState(frame + 1);
+    const bool needsScreenshot = instanceId == 0 && screenshotRenderer->isScreenshotPending();
+    const bool publish = uploads.show(hidden, fast, profile, skip, renderStart);
+    const bool draw = publish || needsScreenshot || needsRewindCapture;
+    nds->GPU.OmitDisplay = !draw;
     Frame* renderFrame = nullptr;
     EGLDisplay currentDisplay = EGL_NO_DISPLAY;
-    if (publish)
+    if (draw)
     {
         renderFrame = frameQueue.getRenderFrame();
         currentDisplay = eglGetCurrentDisplay();
@@ -374,7 +378,7 @@ u32 MelonInstance::runFrame()
     }
 
     bool isRendererAccelerated = nds->GPU.GetRenderer3D().Accelerated;
-    if (isRendererAccelerated)
+    if (isRendererAccelerated && draw)
     {
         int backBuffer = nds->GPU.FrontBuffer ? 0 : 1;
         nds->GPU.GetRenderer3D().SetOutputTexture(backBuffer, renderFrame->frameTexture);
@@ -387,7 +391,7 @@ u32 MelonInstance::runFrame()
     u32 nLines = nds->RunFrame();
     const auto after = SessionMeter::ns();
     if (nds->GetSysClockCycles(0) >= cyclesBefore) meter.cycles += nds->GetSysClockCycles(0) - cyclesBefore;
-    retroAchievementsManager->FrameUpdate();
+    if (!instanceId) retroAchievementsManager->FrameUpdate();
 
     if (!isRendererAccelerated && publish)
     {
@@ -404,6 +408,10 @@ u32 MelonInstance::runFrame()
     {
         // Do nothing. Emulator already renders into the texture, which was set-up above
     }
+
+    // Consume the texture while this thread still owns it.
+    if (needsRewindCapture || needsScreenshot)
+        screenshotRenderer->renderScreenshot(&nds->GPU, currentRenderer, renderFrame);
 
     bool isSleeping = nds->CPUStop & CPUStop_Sleep;
     if (publish && !isSleeping) [[likely]]
@@ -429,18 +437,13 @@ u32 MelonInstance::runFrame()
         firmwareSave->CheckFlush();
 
     frame++;
-    bool needsRewindCapture = rewindManager.ShouldCaptureState(frame);
-    bool needsScreenshot = screenshotRenderer->isScreenshotPending();
-
-    if (needsRewindCapture || needsScreenshot) [[unlikely]]
-        screenshotRenderer->renderScreenshot(&nds->GPU, currentRenderer, renderFrame);
-
     if (needsRewindCapture)
     {
         auto nextRewindState = rewindManager.GetNextRewindSaveState(frame);
         saveRewindState(nextRewindState);
     }
 
+    uploads.observe(SessionMeter::ns() - renderStart);
     meter.cpu += SessionMeter::ns(CLOCK_THREAD_CPUTIME_ID) - cpuStart;
     meter.last = SessionMeter::ns();
     ++meter.frames;

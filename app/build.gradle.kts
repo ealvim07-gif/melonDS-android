@@ -11,6 +11,8 @@ plugins {
     alias(libs.plugins.room)
 }
 
+val arm64Perf = providers.gradleProperty("arm64Perf").orNull == "true"
+
 android {
     signingConfigs {
         create("release") {
@@ -36,7 +38,8 @@ android {
         versionName = AppConfig.versionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
-            abiFilters.addAll(listOf("arm64-v8a", "x86_64"))
+            abiFilters.add("arm64-v8a")
+            if (!arm64Perf) abiFilters.add("x86_64")
         }
         externalNativeBuild {
             cmake {
@@ -72,7 +75,7 @@ android {
             versionNameSuffix = " GH"
             ndk {
                 // Add 32 bit support only on GitHub releases
-                abiFilters.add("armeabi-v7a")
+                if (!arm64Perf) abiFilters.add("armeabi-v7a")
             }
         }
 

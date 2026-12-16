@@ -5,7 +5,7 @@ export src=$PWD/melonDS-android-lib/src
 export obj=${1:-$(mktemp -d)}
 mkdir -p "$obj"
 cd "$src"
-export flags="-O2 -fwrapv -DJIT_ENABLED -DARCHITECTURE_x86_64 -I. -Iteakra/include -I$obj -Wno-invalid-offsetof"
+export flags="${HOST_OPT:--O2} -fwrapv -DJIT_ENABLED -DARCHITECTURE_x86_64 -I. -Iteakra/include -I$obj -Wno-invalid-offsetof"
 sed -E 's/\$\{[^}]*\}/0/g' version.h.in >"$obj/version.h"
 (
  sed -n '5,80p;103,114p;125,136p' CMakeLists.txt | grep -oE '[a-zA-Z0-9_/-]+\.(cpp|c|S)\b'
@@ -21,4 +21,4 @@ sed -E 's/\$\{[^}]*\}/0/g' version.h.in >"$obj/version.h"
   fi' _
 cd - >/dev/null
 g++ -fno-access-control -std=c++17 $flags -I"$src" -Iapp/src/main/cpp -pthread tests/dual_core.cpp "$obj"/*.o -o "$obj/dual"
-timeout 60 "$obj/dual"
+timeout 120 "$obj/dual"

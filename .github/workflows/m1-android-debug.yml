@@ -5,6 +5,7 @@ on:
     branches:
       - develop
       - mp/dual-session
+      - perf/dual-core
   workflow_dispatch:
 
 permissions:
@@ -54,7 +55,7 @@ jobs:
           chmod +x ./gradlew
           set -o pipefail
           for delay in 30 90 0; do
-            if ./gradlew --no-daemon :app:assembleGitHubProdDebug :app:testGitHubProdDebugUnitTest --tests me.magnum.melonds.PlayerSaveTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+            if ./gradlew -Parm64Perf=true --no-daemon :app:assembleGitHubProdDebug :app:testGitHubProdDebugUnitTest --tests me.magnum.melonds.PlayerSaveTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
               exit 0
             fi
             if [[ "$delay" == 0 ]] || ! grep -Eq 'Received status code (429|502|503|504)|Read timed out|Connection reset' "$RUNNER_TEMP/gradle.log"; then
@@ -63,13 +64,16 @@ jobs:
             sleep "$delay"
           done
 
+      - name: Inspect ARM64 optimization and JIT commands
+        run: python3 tests/native-flags.py
+
       - name: Check packaged ARM64 frontend and Player 2 JNI exports
         run: python3 tests/check-apk.py
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: melonDS-android-m1-debug
+          name: melonDS-perf-arm64
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 7
