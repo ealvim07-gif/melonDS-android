@@ -15,6 +15,27 @@ object LocalPlayers {
         private set
     @Volatile var second = false
         private set
+    private val history = java.util.ArrayDeque<String>()
+    private fun record(event: String) {
+        if (history.size >= 100) history.removeFirst()
+        history.addLast("${android.os.SystemClock.elapsedRealtime()} $event")
+    }
+
+    @Synchronized fun sample(): Float {
+        if (active && SecondaryMelonEmulator.wasStopped()) {
+            record("P2 stopped by core")
+            close()
+        }
+        val fps = MelonEmulator.getFPS()
+        val other = if (active) SecondaryMelonEmulator.getFPS() else 0f
+        record("P1=$fps P2=$other selected=${if (second) 2 else 1}")
+        return if (second) other else fps
+    }
+
+    @Synchronized fun diagnostics(): String =
+        "Android ${android.os.Build.VERSION.SDK_INT} ${android.os.Build.MODEL}\n" +
+            SecondaryMelonEmulator.radioStats() + history.joinToString("\n")
+
     private val held = mutableSetOf<Input>()
 
     fun saveFor(context: Context, uri: Uri): File {
@@ -61,11 +82,14 @@ object LocalPlayers {
         held.toList().forEach { onInputUp(it) }
         onScreenRelease()
         second = !second
+        SecondaryMelonEmulator.selectSecond(second)
+        record(if (second) "P2 selected" else "P1 selected")
     }
 
     @Synchronized fun close() {
         if (!active) return
         if (second) switchPlayer()
+        record("P2 closed " + SecondaryMelonEmulator.radioStats())
         active = false
         SecondaryMelonEmulator.stopEmulation()
         buffer = null

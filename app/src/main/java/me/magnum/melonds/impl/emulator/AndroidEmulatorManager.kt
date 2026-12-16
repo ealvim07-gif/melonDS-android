@@ -161,7 +161,7 @@ class AndroidEmulatorManager(
     }
 
     override fun getFps(): Float {
-        return if (LocalPlayers.second) me.magnum.melonds.SecondaryMelonEmulator.getFPS() else MelonEmulator.getFPS()
+        return LocalPlayers.sample()
     }
 
     override suspend fun pauseEmulator() {

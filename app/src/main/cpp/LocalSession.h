@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <mutex>
 #include <shared_mutex>
 #include "net/MPInterface.h"
@@ -7,6 +8,8 @@
 // may block briefly, so a sender must be allowed to enter concurrently.
 namespace LocalSession {
 inline std::shared_mutex gate;
+inline std::atomic_bool showSecond{false}, fastForward{false}, secondaryStopped{false};
+inline std::atomic<unsigned> sent[2]{}, received[2]{};
 inline bool radio[2]{};
 inline void enable(bool local) {
     using namespace melonDS;

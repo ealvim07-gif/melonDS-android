@@ -1,3 +1,4 @@
+#include "LocalSession.h"
 #include <algorithm>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -249,6 +250,7 @@ Java_me_magnum_melonds_MelonEmulator_startEmulation(JNIEnv* env, jobject thiz)
     fps = 0;
     limitFps = true;
     targetFps = 60;
+    LocalSession::fastForward = false;
     isFastForwardEnabled = false;
 
     pthread_mutex_init(&emuThreadMutex, NULL);
@@ -533,6 +535,7 @@ Java_me_magnum_melonds_MelonEmulator_takeScreenshot(JNIEnv* env, jobject thiz)
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_setFastForwardEnabled(JNIEnv* env, jobject thiz, jboolean enabled)
 {
+    LocalSession::fastForward = enabled;
     isFastForwardEnabled = enabled;
     if (enabled) {
         limitFps = fastForwardSpeedMultiplier > 0;

@@ -59,6 +59,10 @@ namespace Platform
 
     void SignalStop(StopReason reason, void* userdata)
     {
+        if (userdata && static_cast<MelonDSAndroid::MelonInstance*>(userdata)->getInstanceId() == 1)
+        {
+            LocalSession::secondaryStopped = true; return;
+        }
         MelonDSAndroid::eventMessenger->onEmulatorStop(reason);
     }
 
@@ -403,49 +407,70 @@ namespace Platform
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
         std::shared_lock guard(LocalSession::gate);
-        return MPInterface::Get().SendPacket(emulatorInstance->getInstanceId(), data, len, timestamp);
+        const int id = emulatorInstance->getInstanceId();
+        const auto result = MPInterface::Get().SendPacket(id, data, len, timestamp);
+        if (result > 0) ++LocalSession::sent[id];
+        return result;
     }
 
     int MP_RecvPacket(u8* data, u64* timestamp, void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
         std::shared_lock guard(LocalSession::gate);
-        return MPInterface::Get().RecvPacket(emulatorInstance->getInstanceId(), data, timestamp);
+        const int id = emulatorInstance->getInstanceId();
+        const auto result = MPInterface::Get().RecvPacket(id, data, timestamp);
+        if (result > 0) ++LocalSession::received[id];
+        return result;
     }
 
     int MP_SendCmd(u8* data, int len, u64 timestamp, void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
         std::shared_lock guard(LocalSession::gate);
-        return MPInterface::Get().SendCmd(emulatorInstance->getInstanceId(), data, len, timestamp);
+        const int id = emulatorInstance->getInstanceId();
+        const auto result = MPInterface::Get().SendCmd(id, data, len, timestamp);
+        if (result > 0) ++LocalSession::sent[id];
+        return result;
     }
 
     int MP_SendReply(u8* data, int len, u64 timestamp, u16 aid, void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
         std::shared_lock guard(LocalSession::gate);
-        return MPInterface::Get().SendReply(emulatorInstance->getInstanceId(), data, len, timestamp, aid);
+        const int id = emulatorInstance->getInstanceId();
+        const auto result = MPInterface::Get().SendReply(id, data, len, timestamp, aid);
+        if (result > 0) ++LocalSession::sent[id];
+        return result;
     }
 
     int MP_SendAck(u8* data, int len, u64 timestamp, void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
         std::shared_lock guard(LocalSession::gate);
-        return MPInterface::Get().SendAck(emulatorInstance->getInstanceId(), data, len, timestamp);
+        const int id = emulatorInstance->getInstanceId();
+        const auto result = MPInterface::Get().SendAck(id, data, len, timestamp);
+        if (result > 0) ++LocalSession::sent[id];
+        return result;
     }
 
     int MP_RecvHostPacket(u8* data, u64* timestamp, void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
         std::shared_lock guard(LocalSession::gate);
-        return MPInterface::Get().RecvHostPacket(emulatorInstance->getInstanceId(), data, timestamp);
+        const int id = emulatorInstance->getInstanceId();
+        const auto result = MPInterface::Get().RecvHostPacket(id, data, timestamp);
+        if (result > 0) ++LocalSession::received[id];
+        return result;
     }
 
     u16 MP_RecvReplies(u8* data, u64 timestamp, u16 aidmask, void* userdata)
     {
         auto emulatorInstance = (MelonDSAndroid::MelonInstance*) userdata;
         std::shared_lock guard(LocalSession::gate);
-        return MPInterface::Get().RecvReplies(emulatorInstance->getInstanceId(), data, timestamp, aidmask);
+        const int id = emulatorInstance->getInstanceId();
+        const auto result = MPInterface::Get().RecvReplies(id, data, timestamp, aidmask);
+        if (result > 0) ++LocalSession::received[id];
+        return result;
     }
 
     int Net_SendPacket(u8* data, int len, void* userdata)
@@ -467,16 +492,28 @@ namespace Platform
 
     void Mic_Start(void* userdata)
     {
+        if (userdata && static_cast<MelonDSAndroid::MelonInstance*>(userdata)->getInstanceId() == 1)
+        {
+            return;
+        }
         MelonDSAndroid::enableMic();
     }
 
     void Mic_Stop(void* userdata)
     {
+        if (userdata && static_cast<MelonDSAndroid::MelonInstance*>(userdata)->getInstanceId() == 1)
+        {
+            return;
+        }
         MelonDSAndroid::disableMic();
     }
 
     int Mic_ReadInput(s16* data, int maxlength, void* userdata)
     {
+        if (userdata && static_cast<MelonDSAndroid::MelonInstance*>(userdata)->getInstanceId() == 1)
+        {
+            return 0;
+        }
         return MelonDSAndroid::readMic(data, maxlength);
     }
 

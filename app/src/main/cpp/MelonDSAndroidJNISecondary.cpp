@@ -1,3 +1,4 @@
+#include "LocalSession.h"
 // JNI bindings for the secondary emulator instance (instance 1), used for local multiplayer.
 // The primary instance (instance 0) is still handled by MelonDSAndroidJNI.cpp, which is left untouched.
 #include <EGL/egl.h>
@@ -59,10 +60,10 @@ namespace
         for (;;)
         {
             pthread_mutex_lock(&secondaryMutex);
-            if (secondaryPaused)
+            if (secondaryPaused || LocalSession::secondaryStopped)
             {
                 secondaryReallyPaused = true;
-                while (secondaryPaused && !secondaryStop)
+                while ((secondaryPaused || LocalSession::secondaryStopped) && !secondaryStop)
                     pthread_cond_wait(&secondaryCond, &secondaryMutex);
 
                 frameLimitError = 0;
@@ -127,6 +128,11 @@ extern "C"
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_SecondaryMelonEmulator_setupEmulator(JNIEnv* env, jobject thiz, jobject screenshotBuffer)
 {
+    LocalSession::secondaryStopped = false;
+    for (int i = 0; i < 2; ++i) {
+        LocalSession::sent[i] = 0;
+        LocalSession::received[i] = 0;
+    }
     auto androidEventMessenger = std::make_shared<AndroidMelonEventMessenger>();
     u32* screenshotBufferPointer = (u32*) env->GetDirectBufferAddress(screenshotBuffer);
 
@@ -303,5 +309,30 @@ JNIEXPORT void JNICALL
 Java_me_magnum_melonds_SecondaryMelonEmulator_onKeyRelease(JNIEnv* env, jobject thiz, jint key)
 {
     MelonDSAndroid::releaseKey(key, kSecondaryInstanceId);
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_selectSecond(JNIEnv*, jobject, jboolean value)
+{
+    LocalSession::showSecond = value;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_wasStopped(JNIEnv*, jobject)
+{
+    return LocalSession::secondaryStopped;
+}
+
+JNIEXPORT jstring JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_radioStats(JNIEnv* env, jobject)
+{
+    std::shared_lock lock(LocalSession::gate);
+    std::string stats;
+    for (int i=0; i<2; ++i) {
+        stats += "P" + std::to_string(i+1) + " radio=" + std::to_string(LocalSession::radio[i])
+            + " tx=" + std::to_string(LocalSession::sent[i].load())
+            + " rx=" + std::to_string(LocalSession::received[i].load()) + "\n";
+    }
+    return env->NewStringUTF(stats.c_str());
 }
 }

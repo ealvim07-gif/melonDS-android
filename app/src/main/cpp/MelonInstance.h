@@ -8,6 +8,7 @@
 #include "NDS.h"
 #include "MelonDS.h"
 #include "SaveManager.h"
+#include "FrameUploadPolicy.h"
 #include "RewindManager.h"
 #include "renderer/FrameQueue.h"
 #include "renderer/Renderer.h"
@@ -92,6 +93,7 @@ private:
     std::unique_ptr<SaveManager> ndsSave;
     std::unique_ptr<SaveManager> gbaSave;
     std::unique_ptr<SaveManager> firmwareSave;
+    FrameUploadPolicy uploads;
     u32 inputMask;
 
     std::shared_ptr<EmulatorConfiguration> currentConfiguration;

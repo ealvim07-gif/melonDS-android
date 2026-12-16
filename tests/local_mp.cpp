@@ -1,3 +1,5 @@
+#include "FrameUploadPolicy.h"
+#include "LocalSession.h"
 #include <cassert>
 #include <chrono>
 #include <cstdlib>
@@ -12,6 +14,14 @@ using namespace melonDS;
 using namespace std::chrono_literals;
 
 int main() {
+    FrameUploadPolicy policy;
+    int uploads = 0;
+    for (int i=0;i<240;++i) {
+        assert(!policy.upload(true,false,0));
+        uploads += policy.upload(false,true,i*1000000000LL/240);
+    }
+    assert(uploads == 60);
+    assert(policy.upload(false,false,0));
     using namespace melonDS::Platform;
     auto* sem = Semaphore_Create();
     assert(!Semaphore_TryWait(sem));

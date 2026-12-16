@@ -41,7 +41,16 @@ jobs:
       - name: Build debug APK
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon :app:assembleGitHubProdDebug
+          set -o pipefail
+          for delay in 30 90 0; do
+            if ./gradlew --no-daemon :app:assembleGitHubProdDebug 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+              exit 0
+            fi
+            if [[ "$delay" == 0 ]] || ! grep -Eq 'Received status code (429|502|503|504)|Read timed out|Connection reset' "$RUNNER_TEMP/gradle.log"; then
+              exit 1
+            fi
+            sleep "$delay"
+          done
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

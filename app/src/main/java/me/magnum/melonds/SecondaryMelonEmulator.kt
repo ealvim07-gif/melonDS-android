@@ -29,6 +29,10 @@ object SecondaryMelonEmulator {
 
     private external fun bootFirmwareInternal(): Int
 
+    external fun selectSecond(value: Boolean)
+    external fun wasStopped(): Boolean
+    external fun radioStats(): String
+
     external fun awaitPrimaryPause(): Boolean
 
     external fun startEmulation(): Boolean

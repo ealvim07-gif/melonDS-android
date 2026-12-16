@@ -1,3 +1,4 @@
+#include "LocalSession.h"
 #include <ctime>
 #include <chrono>
 #include <EGL/egl.h>
@@ -368,7 +369,11 @@ u32 MelonInstance::runFrame()
     u32 nLines = nds->RunFrame();
     retroAchievementsManager->FrameUpdate();
 
-    if (!isRendererAccelerated)
+    const bool hidden = LocalSession::showSecond.load(std::memory_order_relaxed) != (instanceId == 1);
+    const bool fast = instanceId == 0 && LocalSession::fastForward.load(std::memory_order_relaxed);
+    const bool publish = isRendererAccelerated || uploads.upload(hidden, fast,
+        fast ? chrono::duration_cast<chrono::nanoseconds>(chrono::steady_clock::now().time_since_epoch()).count() : 0);
+    if (!isRendererAccelerated && publish)
     {
         int frontbuf = nds->GPU.FrontBuffer;
         if (nds->GPU.Framebuffer[frontbuf][0] && nds->GPU.Framebuffer[frontbuf][1])
@@ -385,7 +390,7 @@ u32 MelonInstance::runFrame()
     }
 
     bool isSleeping = nds->CPUStop & CPUStop_Sleep;
-    if (!isSleeping) [[likely]]
+    if (publish && !isSleeping) [[likely]]
     {
         renderFrame->renderFence = eglCreateSyncKHR(currentDisplay, EGL_SYNC_FENCE_KHR, nullptr);
         glFlush();

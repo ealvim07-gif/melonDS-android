@@ -862,6 +862,23 @@ class EmulatorActivity : AppCompatActivity() {
         viewModel.pauseEmulator(true)
     }
 
+    private val exportStats = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        lifecycleScope.launch {
+            try {
+                if (uri != null) withContext(Dispatchers.IO) {
+                    val report = LocalPlayers.diagnostics()
+                    checkNotNull(contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use { it.write(report) }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                Toast.makeText(this@EmulatorActivity, "Falha ao exportar diagnóstico", Toast.LENGTH_LONG).show()
+            } finally {
+                finishPlayerPicker()
+            }
+        }
+    }
+
     private fun finishPlayerPicker() {
         activeOverlays.removeActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !activeOverlays.hasActiveOverlays())
@@ -896,7 +913,7 @@ class EmulatorActivity : AppCompatActivity() {
             viewModel.emulatorState.value is EmulatorState.RunningRom -> listOf("Player 2 · Abrir ROM .nds")
             else -> emptyList()
         }
-        val options = (pauseMenu.options.map { getString(it.textResource) } + extras).toTypedArray()
+        val options = (pauseMenu.options.map { getString(it.textResource) } + extras + "Exportar diagnóstico").toTypedArray()
 
         activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
         AlertDialog.Builder(this)
@@ -904,6 +921,9 @@ class EmulatorActivity : AppCompatActivity() {
                 .setItems(options) { _, which ->
                     if (which < pauseMenu.options.size) {
                         viewModel.onPauseMenuOptionSelected(pauseMenu.options[which])
+                    } else if (which == options.lastIndex) {
+                        activeOverlays.addActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
+                        exportStats.launch("melonDS.txt")
                     } else if (!LocalPlayers.active) {
                         activeOverlays.addActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
                         playerPicker.launch(arrayOf("*/*"))
