@@ -159,7 +159,7 @@ bool MelonInstance::loadRom(std::string romPath, std::string sramPath)
     }
 
     nds->SetNDSCart(std::move(cart));
-    ndsSave = std::make_unique<SaveManager>(sramPath);
+    ndsSave = std::make_unique<SaveManager>(sramPath, instanceId == 1);
 
     return true;
 }

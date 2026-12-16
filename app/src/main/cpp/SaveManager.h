@@ -20,6 +20,8 @@
 #define SAVEMANAGER_H
 
 #include <string>
+#include <atomic>
+#include <memory>
 #include <unistd.h>
 #include <time.h>
 
@@ -32,7 +34,7 @@ using namespace melonDS::Platform;
 class SaveManager
 {
 public:
-    SaveManager(std::string path);
+    SaveManager(std::string path, bool atomicSave = false);
     ~SaveManager();
 
     std::string GetPath();
@@ -48,6 +50,7 @@ private:
 
     void run();
 
+    const bool AtomicSave;
     std::string Path;
 
     std::atomic_bool Running;
@@ -56,12 +59,12 @@ private:
     u32 Length;
     bool FlushRequested;
 
-    Platform::Thread* Thread;
+    Platform::Thread* Thread = nullptr;
     Platform::Mutex* SecondaryBufferLock;
     std::unique_ptr<u8[]> SecondaryBuffer;
     u32 SecondaryBufferLength;
 
-    time_t TimeAtLastFlushRequest;
+    std::atomic<time_t> TimeAtLastFlushRequest;
 
     // We keep versions in case the user closes the application before
     // a flush cycle is finished.

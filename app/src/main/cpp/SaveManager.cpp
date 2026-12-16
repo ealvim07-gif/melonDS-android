@@ -20,9 +20,11 @@
 #include <string.h>
 
 #include "SaveManager.h"
+#include <cstdio>
+#include <cstring>
 #include "Platform.h"
 
-SaveManager::SaveManager(std::string path)
+SaveManager::SaveManager(std::string path, bool atomicSave) : AtomicSave(atomicSave)
 {
     SecondaryBuffer = nullptr;
     SecondaryBufferLength = 0;
@@ -53,13 +55,14 @@ SaveManager::~SaveManager()
     {
         Running = false;
         Platform::Thread_Wait(Thread);
+        CheckFlush();
         FlushSecondaryBuffer();
     }
 
     SecondaryBuffer = nullptr;
 
     Platform::Mutex_Free(SecondaryBufferLock);
-    Platform::Thread_Free(Thread);
+    if (Thread) Platform::Thread_Free(Thread);
 
     Buffer = nullptr;
 }
@@ -152,7 +155,8 @@ void SaveManager::run()
         if (!Running) return;
 
         // We debounce for two seconds after last flush request to ensure that writing has finished.
-        if (TimeAtLastFlushRequest == 0 || difftime(time(nullptr), TimeAtLastFlushRequest) < 2)
+        const time_t lastRequest = TimeAtLastFlushRequest.load();
+        if (lastRequest == 0 || difftime(time(nullptr), lastRequest) < 2)
         {
             continue;
         }
@@ -163,26 +167,36 @@ void SaveManager::run()
 
 void SaveManager::FlushSecondaryBuffer(u8* dst, u32 dstLength)
 {
-    if (!SecondaryBuffer) return;
-
-    // When flushing to a file, there's no point in re-writing the exact same data.
-    if (!dst && !NeedsFlush()) return;
-    // When flushing to memory, we don't know if dst already has any data so we only check that we CAN flush.
-    if (dst && dstLength < SecondaryBufferLength) return;
-
     Platform::Mutex_Lock(SecondaryBufferLock);
+    if (!SecondaryBuffer || (!dst && !NeedsFlush()) || (dst && dstLength < SecondaryBufferLength))
+    {
+        Platform::Mutex_Unlock(SecondaryBufferLock);
+        return;
+    }
     if (dst)
     {
         memcpy(dst, SecondaryBuffer.get(), SecondaryBufferLength);
     }
     else
     {
-        FileHandle* f = Platform::OpenFile(Path, FileMode::Write);
+        // Only private filesystem saves support atomic replacement. SAF URIs
+        // retain the existing provider path and never go through rename().
+        const std::string target = AtomicSave ? Path + ".tmp" : Path;
+        FileHandle* f = Platform::OpenFile(target, FileMode::Write);
+        bool complete = false;
         if (f)
         {
-            FileWrite(SecondaryBuffer.get(), SecondaryBufferLength, 1, f);
-            Log(LogLevel::Info, "SaveManager: Wrote %u bytes to %s\n", SecondaryBufferLength, Path.c_str());
-            CloseFile(f);
+            complete = FileWrite(SecondaryBuffer.get(), SecondaryBufferLength, 1, f) == 1;
+            complete = CloseFile(f) && complete;
+        }
+        if (complete && AtomicSave)
+            complete = std::rename(target.c_str(), Path.c_str()) == 0;
+        if (!complete)
+        {
+            if (AtomicSave) std::remove(target.c_str());
+            Log(LogLevel::Error, "SaveManager: write failed, retaining pending version");
+            Platform::Mutex_Unlock(SecondaryBufferLock);
+            return;
         }
     }
     PreviousFlushVersion = FlushVersion;
