@@ -60,6 +60,26 @@ int main() {
     }
     LocalSession::fastForward=false;
     assert(LocalSession::target(1)==60);
+    for (bool disconnect : {false,true}) {
+        SessionMeter::pair(true);
+        SessionMeter::player[0].cycles+=3*560190;
+        std::thread wake([disconnect] {
+            std::this_thread::sleep_for(2ms);
+            if (disconnect) SessionMeter::pair(false);
+            else {
+                SessionMeter::player[1].cycles+=3*560190;
+                SessionMeter::pace(1);
+            }
+        });
+        SessionMeter::pace(0);
+        wake.join();
+        SessionMeter::pair(false);
+    }
+    SessionMeter::pair(true);
+    SessionMeter::player[0].cycles+=3*560190;
+    SessionMeter::pace(0);
+    assert(SessionMeter::player[0].pacing.load()>=15000000);
+    SessionMeter::pair(false);
     FrameUploadPolicy adaptive;
     adaptive.observe(30000000);
     assert(adaptive.show(false,false,2,-1,0));

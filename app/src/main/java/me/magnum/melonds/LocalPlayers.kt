@@ -35,6 +35,51 @@ object LocalPlayers {
         history.addLast(android.os.SystemClock.elapsedRealtime() to "${System.currentTimeMillis()} $event")
     }
 
+    private var pending: Context? = null
+    private var measuring: Context? = null
+    private var started = 0L
+    private var baseline = emptyList<LongArray>()
+    private var result = ""
+    private var memoryAt = -10000L
+    private var memory = 0
+
+    private fun thermal(context: Context): String {
+        val battery = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+        val temp = battery?.takeIf { it.hasExtra("temperature") }?.getIntExtra("temperature", 0)?.div(10.0)
+        val level = if (android.os.Build.VERSION.SDK_INT >= 29)
+            (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).currentThermalStatus else null
+        return "batteryC=$temp thermalStatus=$level"
+    }
+
+    @Synchronized fun measure(context: Context) {
+        pending = context.applicationContext
+        if (!paused) beginMeasurement()
+    }
+
+    private fun beginMeasurement() {
+        val context = pending ?: return
+        pending = null
+        measuring = context
+        result = "benchmark profile=$profile skip=$skip selected=${if (second) 2 else 1} start " + thermal(context)
+        record(result)
+        baseline = (0..(if (active) 1 else 0)).map { SecondaryMelonEmulator.counters(it) }
+        started = android.os.SystemClock.elapsedRealtime()
+        SecondaryMelonEmulator.benchmark(true)
+    }
+
+    private fun finishMeasurement(interrupted: Boolean) {
+        val context = measuring ?: return
+        measuring = null
+        SecondaryMelonEmulator.benchmark(false)
+        result += " interrupted=$interrupted end " + thermal(context)
+        baseline.forEachIndexed { id, before ->
+            val summary = FrameSample()
+            summary.update(before)
+            result += "\nP${id+1} " + summary.update(SecondaryMelonEmulator.counters(id))
+        }
+        record("benchmark ended interrupted=$interrupted")
+    }
+
     @Synchronized fun sample(): Float {
         if (active && SecondaryMelonEmulator.wasStopped()) {
             record("P2 stopped by core")
@@ -42,8 +87,13 @@ object LocalPlayers {
         }
         val p1 = meters[0].update(SecondaryMelonEmulator.counters(0))
         val p2 = if (active) meters[1].update(SecondaryMelonEmulator.counters(1)) else "off"
-        val memory = android.os.Debug.getPss()
-        record("paused=$paused selected=${if (second) 2 else 1} pssKiB=$memory P1 $p1 P2 $p2 " +
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (measuring != null && now-started >= 30000) finishMeasurement(false)
+        if (now-memoryAt >= 5000) {
+            memory = android.os.Debug.getPss()
+            memoryAt = now
+        }
+        record("paused=$paused selected=${if (second) 2 else 1} pssKiB=$memory pssAgeMs=${now-memoryAt} P1 $p1 P2 $p2 " +
             SecondaryMelonEmulator.radioStats().trim().replace('\n', ' '))
         return if (paused) 0f else meters[if (second) 1 else 0].fps
     }
@@ -52,6 +102,7 @@ object LocalPlayers {
         val now = android.os.SystemClock.elapsedRealtime()
         return "Android ${android.os.Build.VERSION.SDK_INT} ${android.os.Build.MODEL} profile=$profile skip=$skip\n" +
             "epochMs; ageMs=last frame age; presentFPS=valid callbacks; JIT -1 pending 0 off 1 on; SRAM 0 unloaded 1 new 2 loaded\n" +
+            "cpuMs=emulator thread only; wirelessMs and paceMs included in waitMs; rasterSubmit within LCD; GPU hardware time unavailable\n$result\n" +
             SecondaryMelonEmulator.radioStats() + history.joinToString("\n") { (t, line) -> "sampleAgeMs=${now-t} $line" }
     }
 
@@ -134,6 +185,7 @@ object LocalPlayers {
 
     @Synchronized fun close() {
         if (!active) return
+        finishMeasurement(true)
         if (second) switchPlayer()
         record("P2 closed " + SecondaryMelonEmulator.radioStats())
         active = false
@@ -142,6 +194,8 @@ object LocalPlayers {
     }
 
     @Synchronized fun stop() {
+        pending = null
+        finishMeasurement(true)
         close()
         meters.forEach { it.clear() }
         held.clear()
@@ -149,6 +203,7 @@ object LocalPlayers {
     }
 
     @Synchronized fun pause() {
+        finishMeasurement(true)
         paused = true
         MelonEmulator.pauseEmulation()
         if (active) SecondaryMelonEmulator.pauseEmulation()
@@ -162,6 +217,7 @@ object LocalPlayers {
                 meters[id].update(SecondaryMelonEmulator.counters(id))
             }
         }
+        beginMeasurement()
         if (active) SecondaryMelonEmulator.resumeEmulation()
         MelonEmulator.resumeEmulation()
     }

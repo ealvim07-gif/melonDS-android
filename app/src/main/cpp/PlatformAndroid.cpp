@@ -476,6 +476,7 @@ namespace Platform
         if (result > 0) ++LocalSession::received[id];
         const auto elapsed = SessionMeter::ns() - begin;
         SessionMeter::player[id].wait += elapsed;
+        SessionMeter::player[id].wireless += elapsed;
         SessionMeter::player[id].timeouts += timedOutWaits - previousTimeouts;
         return result;
     }
@@ -491,6 +492,7 @@ namespace Platform
         if (result > 0) ++LocalSession::received[id];
         const auto elapsed = SessionMeter::ns() - begin;
         SessionMeter::player[id].wait += elapsed;
+        SessionMeter::player[id].wireless += elapsed;
         SessionMeter::player[id].timeouts += timedOutWaits - previousTimeouts;
         return result;
     }

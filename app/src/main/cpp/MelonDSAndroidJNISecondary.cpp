@@ -381,8 +381,14 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_radioStats(JNIEnv* env, jobject)
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_SecondaryMelonEmulator_performance(JNIEnv*, jobject, jint profile, jint skip)
 {
-    if (profile >= 0 && profile <= 2) SessionMeter::profile = profile;
+    if (profile >= 0 && profile <= 3) SessionMeter::profile = profile;
     if (skip >= -1 && skip <= 3) SessionMeter::skip = skip;
+}
+
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_benchmark(JNIEnv*, jobject, jboolean start)
+{
+    SessionMeter::benchmarkUntil = start ? SessionMeter::ns()+30000000000LL : 0;
 }
 
 JNIEXPORT jlongArray JNICALL
@@ -396,7 +402,10 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_counters(JNIEnv* env, jobject, jin
         p.jit.load(), p.renderer.load(), p.loaded.load(), p.writes.load(), p.errors.load(),
         p.egl.load(), p.jni.load(), p.drops.load(), p.timeouts.load(), p.acks.load(),
         LocalSession::showSecond.load() == (id == 1) ? SessionMeter::requested.load() : 60, SessionMeter::paired.load(),
-        LocalSession::sent[id].load(), LocalSession::received[id].load()
+        LocalSession::sent[id].load(), LocalSession::received[id].load(),
+        p.omitted.load(), p.wireless.load(), p.pacing.load(), p.compiles.load(),
+        p.invalidations.load(), p.fastMem.load(), p.block.load(), p.samples.load(),
+        p.parts[0].load(), p.parts[1].load(), p.parts[2].load(), p.parts[3].load(), p.parts[4].load(), p.parts[5].load(), p.parts[6].load(), p.parts[7].load(), p.parts[8].load(), p.parts[9].load(), p.parts[10].load(), p.parts[11].load(), p.parts[12].load(), p.parts[13].load()
     };
     auto count = sizeof(values)/sizeof(values[0]);
     auto result = env->NewLongArray(count);

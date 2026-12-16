@@ -8,7 +8,7 @@ import java.nio.file.Files
 class PlayerSaveTest {
     @Test fun sampleDoesNotRepeatStaleFps() {
         val meter = FrameSample()
-        val data = LongArray(22)
+        val data = LongArray(44)
         meter.update(data.copyOf())
         data[0]=1000000000L; data[1]=120; data[3]=67027964
         meter.update(data.copyOf())

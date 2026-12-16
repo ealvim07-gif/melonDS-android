@@ -985,14 +985,16 @@ class EmulatorActivity : AppCompatActivity() {
 
     private fun performanceOptions() {
         activeOverlays.addActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
-        val choices = arrayOf("Equilibrado · resolução configurada", "Desempenho máximo · 1×", "Multiplayer · 1× e envio reduzido", "Frameskip SW · automático", "Frameskip SW · desligado", "Frameskip SW · 1", "Frameskip SW · 2", "Frameskip SW · 3")
+        val choices = arrayOf("Equilibrado · resolução configurada", "Desempenho máximo · 1×", "Multiplayer · 1× adaptativo", "Frameskip · automático", "Frameskip · desligado", "Frameskip · 1", "Frameskip · 2", "Frameskip · 3", "Economia · 1× e apresentação alternada", "Medir por 30 s · exportar no diagnóstico")
         AlertDialog.Builder(this)
             .setTitle("Perfil ${LocalPlayers.profile} · Frameskip ${LocalPlayers.skip}")
             .setItems(choices) { _, index ->
                 when (index) {
                     0 -> LocalPlayers.configure(0, -1)
                     1 -> LocalPlayers.configure(1, -1)
-                    2 -> LocalPlayers.configure(2, 1)
+                    2 -> LocalPlayers.configure(2, -1)
+                    8 -> LocalPlayers.configure(3, -1)
+                    9 -> LocalPlayers.measure(applicationContext)
                     else -> LocalPlayers.configure(LocalPlayers.profile, index - 4)
                 }
             }

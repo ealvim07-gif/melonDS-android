@@ -30,8 +30,19 @@ internal class FrameSample {
         fun delta(i: Int) = (v[i] - old[i]).coerceAtLeast(0)
         fps = (delta(1) / seconds).toFloat()
         speed = delta(3) / seconds / 33513982.0
+        val count = delta(29)
+        val detail = if (count == 0L) "" else {
+            val names = listOf("arm9","arm7","dma","timers","geometry","other","lcd","spu","wifi","rasterSubmit","ra","saveCheck","rewindCheck","prepare")
+            val ms = names.indices.map { delta(30+it)/1e6/count }
+            val top = names.indices.filter { it != 9 }.maxByOrNull { ms[it] }
+            names.indices.joinToString(" ", " samples=$count top=${top?.let { names[it] }} wallMs/frame ") {
+                "${names[it]}=" + String.format(Locale.ROOT, "%.3f", ms[it])
+            }
+        }
+        val work = " omitted=${delta(22)} wirelessMs=${delta(23)/1e6} paceMs=${delta(24)/1e6}" +
+            " compiled=${delta(25)} invalidated=${delta(26)} fastMem=${v[27]} block=${v[28]}"
         return String.format(Locale.ROOT,
             "dt=%.3fs emuFPS=%.2f presentFPS=%.2f speed=%.1f%% actual=%.3fx cpuMs=%.2f renderSubmitMs=%.2f waitMs=%.2f ",
-            seconds, fps, delta(2)/seconds, speed*100, speed, delta(4)/1e6, delta(5)/1e6, delta(6)/1e6) + status
+            seconds, fps, delta(2)/seconds, speed*100, speed, delta(4)/1e6, delta(5)/1e6, delta(6)/1e6) + status + work + detail
     }
 }

@@ -3,15 +3,22 @@
 #include <chrono>
 #include <cstdint>
 #include <thread>
+#include <condition_variable>
+#include <mutex>
 #include <time.h>
 
 namespace SessionMeter {
 using Counter = std::atomic<int64_t>;
 struct Player {
+    Counter omitted{}, wireless{}, pacing{}, compiles{}, invalidations{}, fastMem{-1}, block{-1};
+    Counter samples{}, parts[14]{};
     Counter frames{}, presented{}, cycles{}, cpu{}, render{}, wait{}, last{};
     Counter drops{}, timeouts{}, acks{}, egl{}, jni{}, writes{}, errors{};
     std::atomic<int> jit{-1}, renderer{-1}, loaded{0};
     void reset() {
+        omitted=0; wireless=0; pacing=0; compiles=0; invalidations=0; fastMem=-1; block=-1;
+        samples=0;
+        for (auto& part : parts) part=0;
         frames=0; presented=0; cycles=0; cpu=0; render=0; wait=0; last=0;
         drops=0; timeouts=0; acks=0; egl=0; jni=0; writes=0; errors=0;
         jit=-1; renderer=-1; loaded=0;
@@ -25,12 +32,17 @@ inline int64_t ns(clockid_t clock=CLOCK_MONOTONIC) {
 }
 inline std::atomic<int> profile{0}, skip{-1}, requested{60};
 inline std::atomic_bool paired{false};
+inline Counter benchmarkUntil{};
+inline std::condition_variable advanced;
+inline std::mutex progress;
 inline Counter baseline[2]{};
 inline void pair(bool ready) {
+    std::lock_guard<std::mutex> lock(progress);
     if (ready && !paired.load()) {
         for(int i=0;i<2;++i) baseline[i]=player[i].cycles.load();
     }
     paired=ready;
+    advanced.notify_all();
 }
 // Bound catch-up without holding the radio gate or blocking a peer indefinitely.
 inline void pace(int id) {
@@ -41,8 +53,14 @@ inline void pace(int id) {
         return player[id].cycles.load()-baseline[id].load()-
               (player[other].cycles.load()-baseline[other].load());
     };
-    while(paired.load() && lead()>2*560190 && ns()-start<16000000)
-        std::this_thread::sleep_for(std::chrono::microseconds(400));
-    player[id].wait+=ns()-start;
+    std::unique_lock<std::mutex> lock(progress);
+    advanced.notify_one();
+    if (lead() <= 2*560190) return;
+    advanced.wait_for(lock, std::chrono::milliseconds(16), [&] {
+        return !paired.load() || lead() <= 2*560190;
+    });
+    auto elapsed=ns()-start;
+    player[id].wait+=elapsed;
+    player[id].pacing+=elapsed;
 }
 }

@@ -388,10 +388,22 @@ u32 MelonInstance::runFrame()
     meter.renderer = static_cast<int>(currentRenderer);
     const auto before = SessionMeter::ns();
     const auto cyclesBefore = nds->GetSysClockCycles(0);
+    if (!draw) ++meter.omitted;
+    const bool sample = before < SessionMeter::benchmarkUntil.load() && frame % 29 == 0;
+    NDS::FrameProbe probe{};
+    if (sample) nds->Probe = &probe;
     u32 nLines = nds->RunFrame();
+    nds->Probe = nullptr;
     const auto after = SessionMeter::ns();
     if (nds->GetSysClockCycles(0) >= cyclesBefore) meter.cycles += nds->GetSysClockCycles(0) - cyclesBefore;
     if (!instanceId) retroAchievementsManager->FrameUpdate();
+    const auto postRA = SessionMeter::ns();
+    if (sample) {
+        const u64 times[] = {probe.arm9,probe.arm7,probe.dma,probe.timers,probe.geometry,
+            probe.events,probe.lcd,probe.spu,probe.wifi,probe.raster};
+        for (int i=0;i<10;++i) meter.parts[i]+=times[i];
+        meter.parts[10]+=postRA-after;
+    }
 
     if (!isRendererAccelerated && publish)
     {
@@ -425,7 +437,8 @@ u32 MelonInstance::runFrame()
     {
         frameQueue.discardRenderedFrame(renderFrame);
     }
-    meter.render += before - renderStart + SessionMeter::ns() - after;
+    const auto saveStart = SessionMeter::ns();
+    meter.render += before - renderStart + saveStart - postRA;
 
     if (ndsSave)
         ndsSave->CheckFlush();
@@ -435,6 +448,7 @@ u32 MelonInstance::runFrame()
 
     if (firmwareSave)
         firmwareSave->CheckFlush();
+    const auto saveEnd = sample ? SessionMeter::ns() : 0;
 
     frame++;
     if (needsRewindCapture)
@@ -443,6 +457,20 @@ u32 MelonInstance::runFrame()
         saveRewindState(nextRewindState);
     }
 
+    if (sample) {
+        meter.parts[11]+=saveEnd-saveStart;
+        meter.parts[12]+=SessionMeter::ns()-saveEnd;
+        meter.parts[13]+=before-renderStart;
+        ++meter.samples;
+    }
+#ifdef JIT_ENABLED
+    if (frame % 30 == 1) {
+        meter.fastMem = nds->JIT.FastMemoryEnabled();
+        meter.block = nds->JIT.GetMaxBlockSize();
+        meter.compiles = nds->JitCompiles;
+        meter.invalidations = nds->JitInvalidations;
+    }
+#endif
     uploads.observe(SessionMeter::ns() - renderStart);
     meter.cpu += SessionMeter::ns(CLOCK_THREAD_CPUTIME_ID) - cpuStart;
     meter.last = SessionMeter::ns();
