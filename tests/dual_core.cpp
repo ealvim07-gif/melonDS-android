@@ -171,20 +171,28 @@ static void throughput(int count, bool omit, bool threaded) {
     int ids[]={0,1};
     auto a=boot(ids[0],true);
     auto b=count==2 ? boot(ids[1],true) : nullptr;
+    double cpu[2]{};
     auto run=[&](NDS& ds, bool hidden) {
+        auto threadTime=[] {
+            timespec t{};
+            clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t);
+            return t.tv_sec*1e3+t.tv_nsec/1e6;
+        };
+        auto first=threadTime();
         static_cast<SoftRenderer&>(ds.GPU.GetRenderer3D()).SetThreaded(threaded,ds.GPU);
         ds.SPU.DiscardHostOutput=hidden && omit;
         for(int i=0;i<360;i++) {
             ds.GPU.OmitDisplay=omit && (hidden || (count==1 && (i%3)!=2));
             assert(ds.RunFrame()==263);
         }
+        cpu[hidden]=(threadTime()-first)/360;
     };
     auto start=Platform::GetUSCount();
     std::thread peer;
     if(b) peer=std::thread(run,std::ref(*b),true);
     run(*a,false);
     if(b) peer.join();
-    printf("display cores=%d skip=%d threaded=%d fps=%.2f\n",count,omit,threaded,360e6/(Platform::GetUSCount()-start));
+    printf("display cores=%d skip=%d threaded=%d fps=%.2f cpuMs=%.4f peerMs=%.4f\n",count,omit,threaded,360e6/(Platform::GetUSCount()-start),cpu[0],cpu[1]);
     fflush(stdout);
 }
 

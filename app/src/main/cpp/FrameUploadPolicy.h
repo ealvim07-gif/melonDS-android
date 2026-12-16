@@ -14,7 +14,7 @@ struct FrameUploadPolicy {
     }
     bool show(bool hidden, bool fast, int profile, int manual, int64_t now) {
         if (hidden) { wasHidden = true; remaining = 0; next = 0; return false; }
-        if (wasHidden) { wasHidden = false; remaining = 0; next = 0; return true; }
+        if (wasHidden) { wasHidden = false; remaining = 0; next = 0; }
         if (manual < 0 && fast) return upload(false,true,now);
         next = 0;
         int gap = manual;
