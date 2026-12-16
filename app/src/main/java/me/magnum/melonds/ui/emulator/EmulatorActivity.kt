@@ -885,31 +885,97 @@ class EmulatorActivity : AppCompatActivity() {
             viewModel.resumeEmulator()
     }
 
-    private val playerPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    private var pendingRom: android.net.Uri? = null
+    private var pendingSave: me.magnum.melonds.PlayerSave? = null
+
+    private fun saveError() {
+        Toast.makeText(this, "Confira a ROM, o tamanho do save e se o jogo foi salvo pelo menu interno.", Toast.LENGTH_LONG).show()
+        finishPlayerPicker()
+    }
+
+    private val exportPlayer = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { dest ->
         lifecycleScope.launch {
             try {
-                if (uri != null) {
-                    val ok = withContext(Dispatchers.IO) {
-                        val doc = androidx.documentfile.provider.DocumentFile.fromSingleUri(applicationContext, uri)
-                        require(doc?.name?.endsWith(".nds", ignoreCase = true) == true)
-                        LocalPlayers.open(uri, LocalPlayers.saveFor(applicationContext, uri))
-                    }
-                    check(ok)
+                if (dest != null) withContext(Dispatchers.IO) {
+                    val bytes = LocalPlayers.exportSave()
+                    checkNotNull(contentResolver.openOutputStream(dest, "wt")).use { it.write(bytes) }
                 }
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (error: Exception) {
-                android.util.Log.w("LocalPlayers", "Could not start second DS", error)
-                Toast.makeText(this@EmulatorActivity, "Player 2 indisponível. Use modo DS e arquivo .nds sem compactação.", Toast.LENGTH_LONG).show()
-            } finally {
                 finishPlayerPicker()
-            }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { saveError() }
+        }
+    }
+
+    private fun launchPlayer(mode: Int, confirmed: Boolean, source: android.net.Uri? = null) {
+        lifecycleScope.launch {
+            try {
+                val rom = checkNotNull(pendingRom)
+                val save = checkNotNull(pendingSave)
+                withContext(Dispatchers.IO) {
+                    val imported = source?.let {
+                        val name = androidx.documentfile.provider.DocumentFile.fromSingleUri(applicationContext, it)?.name.orEmpty()
+                        require(name.endsWith(".sav", true) || name.endsWith(".srm", true))
+                        checkNotNull(contentResolver.openInputStream(it)).use(save::read)
+                    }
+                    check(LocalPlayers.open(rom, save, mode, imported, confirmed))
+                }
+                finishPlayerPicker()
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { saveError() }
+        }
+    }
+
+    private var replacementApproved = false
+    private val importPlayer = registerForActivityResult(ActivityResultContracts.OpenDocument()) { source ->
+        if (source == null) finishPlayerPicker() else launchPlayer(2, replacementApproved, source)
+    }
+
+    private fun chooseSource(mode: Int, confirmed: Boolean) {
+        if (mode == 2) {
+            replacementApproved = confirmed
+            importPlayer.launch(arrayOf("*/*"))
+        } else launchPlayer(mode, confirmed)
+    }
+
+    private val playerPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) {
+            finishPlayerPicker()
+            return@registerForActivityResult
+        }
+        lifecycleScope.launch {
+            try {
+                val save = withContext(Dispatchers.IO) {
+                    val doc = androidx.documentfile.provider.DocumentFile.fromSingleUri(applicationContext, uri)
+                    require(doc?.name?.endsWith(".nds", ignoreCase = true) == true)
+                    LocalPlayers.saveFor(applicationContext, uri)
+                }
+                pendingSave = save
+                pendingRom = uri
+                val exists = save.file.length() > 0
+                val options = arrayOf("Continuar save do Player 2", "Copiar save do Player 1", "Importar .sav ou .srm", "Iniciar novo jogo")
+                val available = options.indices.filter { it == 3 || (it == 0 && exists) || (it in 1..2 && save.size > 0) }
+                AlertDialog.Builder(this@EmulatorActivity)
+                    .setTitle("Player 2 · Save interno")
+                    .setItems(available.map { options[it] }.toTypedArray()) { _, index ->
+                        val mode = available[index]
+                        if (exists && mode != 0) {
+                            AlertDialog.Builder(this@EmulatorActivity)
+                                .setTitle("Substituir save do Player 2?")
+                                .setMessage("O save anterior ficará em uma cópia de segurança privada. Importe somente saves da mesma versão do jogo.")
+                                .setPositiveButton("Continuar") { _, _ -> chooseSource(mode, true) }
+                                .setNegativeButton("Cancelar") { _, _ -> finishPlayerPicker() }
+                                .setOnCancelListener { finishPlayerPicker() }.show()
+                        } else chooseSource(mode, false)
+                    }
+                    .setOnCancelListener { finishPlayerPicker() }.show()
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { saveError() }
         }
     }
 
     private fun showPauseMenu(pauseMenu: PauseMenu) {
         val extras = when {
-            LocalPlayers.active -> listOf(if (LocalPlayers.second) "Controlar Player 1" else "Controlar Player 2", "Encerrar Player 2")
+            LocalPlayers.active -> listOf(if (LocalPlayers.second) "Controlar Player 1" else "Controlar Player 2", "Encerrar Player 2", "Exportar save do Player 2")
             viewModel.emulatorState.value is EmulatorState.RunningRom -> listOf("Player 2 · Abrir ROM .nds")
             else -> emptyList()
         }
@@ -924,6 +990,9 @@ class EmulatorActivity : AppCompatActivity() {
                     } else if (which == options.lastIndex) {
                         activeOverlays.addActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
                         exportStats.launch("melonDS.txt")
+                    } else if (LocalPlayers.active && which == pauseMenu.options.size + 2) {
+                        activeOverlays.addActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
+                        exportPlayer.launch("Player2.sav")
                     } else if (!LocalPlayers.active) {
                         activeOverlays.addActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
                         playerPicker.launch(arrayOf("*/*"))

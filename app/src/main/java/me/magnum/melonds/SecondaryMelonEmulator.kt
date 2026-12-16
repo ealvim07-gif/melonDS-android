@@ -29,6 +29,8 @@ object SecondaryMelonEmulator {
 
     private external fun bootFirmwareInternal(): Int
 
+    external fun saveSize(code: Int): Int
+    external fun snapshot(id: Int, code: Int): ByteArray?
     external fun selectSecond(value: Boolean)
     external fun wasStopped(): Boolean
     external fun radioStats(): String

@@ -204,6 +204,29 @@ void SaveManager::FlushSecondaryBuffer(u8* dst, u32 dstLength)
     Platform::Mutex_Unlock(SecondaryBufferLock);
 }
 
+// Called only at a frame boundary while the producer is parked. The worker
+// serializes flushes with us, including the check for a pending version.
+bool SaveManager::FlushAndVerify(const u8* data, u32 size)
+{
+    if (!data || !size) return false;
+    CheckFlush();
+    FlushSecondaryBuffer();
+    Platform::Mutex_Lock(SecondaryBufferLock);
+    bool ok = !NeedsFlush();
+    FileHandle* file = ok ? Platform::OpenFile(Path, FileMode::Read) : nullptr;
+    ok = file && Platform::FileLength(file) == size;
+    u8 block[4096];
+    for (u32 pos = 0; ok && pos < size; )
+    {
+        const u32 count = size - pos > sizeof(block) ? sizeof(block) : size - pos;
+        ok = FileRead(block, 1, count, file) == count && memcmp(data + pos, block, count) == 0;
+        pos += count;
+    }
+    if (file) CloseFile(file);
+    Platform::Mutex_Unlock(SecondaryBufferLock);
+    return ok;
+}
+
 bool SaveManager::NeedsFlush()
 {
     return FlushVersion != PreviousFlushVersion;

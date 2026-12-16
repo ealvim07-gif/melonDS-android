@@ -1,4 +1,5 @@
 #include "LocalSession.h"
+#include "ROMList.h"
 // JNI bindings for the secondary emulator instance (instance 1), used for local multiplayer.
 // The primary instance (instance 0) is still handled by MelonDSAndroidJNI.cpp, which is left untouched.
 #include <EGL/egl.h>
@@ -63,6 +64,7 @@ namespace
             if (secondaryPaused || LocalSession::secondaryStopped)
             {
                 secondaryReallyPaused = true;
+                pthread_cond_broadcast(&secondaryCond);
                 while ((secondaryPaused || LocalSession::secondaryStopped) && !secondaryStop)
                     pthread_cond_wait(&secondaryCond, &secondaryMutex);
 
@@ -124,6 +126,41 @@ namespace
 
 extern "C"
 {
+JNIEXPORT jint JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_saveSize(JNIEnv*, jobject, jint code)
+{
+    constexpr int lengths[] = {0,512,8192,65536,131072,262144,524288,1048576,8388608,16777216,67108864};
+    for (size_t i=0; i<melonDS::ROMListEntryCount; ++i)
+    {
+        const auto& row = melonDS::ROMList[i];
+        if (row.GameCode == static_cast<u32>(code))
+            return row.SaveMemType <= 10 ? lengths[row.SaveMemType] : 0;
+    }
+    return 0;
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_snapshot(JNIEnv* env, jobject, jint id, jint code)
+{
+    if (id == 1) {
+        if (!secondaryStarted) return nullptr;
+        timespec deadline{};
+        clock_gettime(CLOCK_REALTIME, &deadline);
+        deadline.tv_sec += 3;
+        pthread_mutex_lock(&secondaryMutex);
+        while (secondaryPaused && !secondaryStop && !secondaryReallyPaused)
+            if (pthread_cond_timedwait(&secondaryCond, &secondaryMutex, &deadline)) break;
+        const bool safe = secondaryPaused && secondaryReallyPaused && !secondaryStop;
+        pthread_mutex_unlock(&secondaryMutex);
+        if (!safe) return nullptr;
+    }
+    auto bytes = MelonDSAndroid::snapshotSRAM(id, code);
+    if (bytes.empty()) return nullptr;
+    auto result = env->NewByteArray(bytes.size());
+    if (result) env->SetByteArrayRegion(result, 0, bytes.size(), reinterpret_cast<const jbyte*>(bytes.data()));
+    return result;
+}
+
 // The primary instance must already be set up (it defines the configuration that is shared by both instances)
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_SecondaryMelonEmulator_setupEmulator(JNIEnv* env, jobject thiz, jobject screenshotBuffer)

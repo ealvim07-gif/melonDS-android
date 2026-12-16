@@ -43,6 +43,7 @@ public:
     void RequestFlush(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen);
     void CheckFlush();
 
+    bool FlushAndVerify(const u8* data, u32 size);
     bool NeedsFlush();
     void FlushSecondaryBuffer(u8* dst = nullptr, u32 dstLength = 0);
 

@@ -554,6 +554,16 @@ void MelonInstance::updateConfiguration(std::shared_ptr<EmulatorConfiguration> n
     isRenderConfigurationDirty = true;
 }
 
+std::vector<u8> MelonInstance::snapshotSRAM(u32 code)
+{
+    auto* cart = nds->GetNDSCart();
+    if (!cart || !ndsSave || cart->GetHeader().GameCodeAsU32() != code) return {};
+    const auto len = nds->GetNDSSaveLength();
+    const auto* bytes = nds->GetNDSSave();
+    if (!len || len > 64*1024*1024 || !ndsSave->FlushAndVerify(bytes, len)) return {};
+    return std::vector<u8>(bytes, bytes + len);
+}
+
 void MelonInstance::requestNdsSaveWrite(const u8* saveData, u32 saveLength, u32 writeOffset, u32 writeLength)
 {
     if (ndsSave)

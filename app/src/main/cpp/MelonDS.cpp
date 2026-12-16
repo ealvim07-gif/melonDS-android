@@ -54,6 +54,13 @@ namespace MelonDSAndroid
         return instances[instanceId];
     }
 
+    std::vector<u8> snapshotSRAM(int id, u32 code)
+    {
+        auto instance = getInstance(id);
+        if (!instance) return {};
+        return instance->snapshotSRAM(code);
+    }
+
     static bool hasAnyInstance()
     {
         std::lock_guard<std::mutex> lock(instancesMutex);

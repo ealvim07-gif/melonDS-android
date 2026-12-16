@@ -38,7 +38,15 @@ object LocalPlayers {
 
     private val held = mutableSetOf<Input>()
 
-    fun saveFor(context: Context, uri: Uri): File {
+    private var currentCode = 0
+
+    @Synchronized fun exportSave(): ByteArray {
+        check(active && SecondaryMelonEmulator.awaitPrimaryPause())
+        return checkNotNull(SecondaryMelonEmulator.snapshot(1, currentCode))
+    }
+
+    internal fun saveFor(context: Context, uri: Uri): PlayerSave {
+        val header = ByteArray(16)
         val digest = MessageDigest.getInstance("SHA-256")
         val chunk = ByteArray(65536)
         var bytes = 0L
@@ -46,6 +54,7 @@ object LocalPlayers {
             while (true) {
                 val n = stream.read(chunk)
                 if (n < 0) break
+                if (bytes < 16) chunk.copyInto(header, bytes.toInt(), 0, minOf(n, 16 - bytes.toInt()))
                 bytes += n
                 require(bytes <= 512L * 1024 * 1024)
                 digest.update(chunk, 0, n)
@@ -55,11 +64,28 @@ object LocalPlayers {
         val key = digest.digest().joinToString("") { "%02x".format(it) }
         val dir = File(context.filesDir, "player2")
         check(dir.isDirectory || dir.mkdirs())
-        return File(dir, "$key.sav").also { if (!it.exists()) check(it.createNewFile()) }
+        val code = ByteBuffer.wrap(header).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(12)
+        return PlayerSave(File(dir, "$key.sav"), code, SecondaryMelonEmulator.saveSize(code))
     }
 
-    @Synchronized fun open(uri: Uri, save: File): Boolean {
+    @Synchronized internal fun open(uri: Uri, save: PlayerSave, mode: Int, imported: ByteArray?, confirmed: Boolean): Boolean {
         if (active || !SecondaryMelonEmulator.awaitPrimaryPause()) return false
+        val data = when (mode) {
+            0 -> null
+            1 -> checkNotNull(SecondaryMelonEmulator.snapshot(0, save.code)).also {
+                require(it.any { b -> b != (-1).toByte() } && it.any { b -> b != 0.toByte() })
+            }
+            2 -> checkNotNull(imported)
+            3 -> ByteArray(0)
+            else -> error("Unsupported save source")
+        }
+        val ok = save.install(data, confirmed) { boot(uri, save.file) }
+        if (ok) currentCode = save.code
+        record("SRAM source=$mode boot=$ok")
+        return ok
+    }
+
+    private fun boot(uri: Uri, save: File): Boolean {
         val memory = ByteBuffer.allocateDirect(256 * 384 * 4)
         buffer = memory
         try {

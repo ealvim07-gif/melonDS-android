@@ -40,6 +40,8 @@ int main() {
     {
         SaveManager first(one.string()), second(two.string(),true);
         first.RequestFlush(a,1,0,1);
+        assert(first.FlushAndVerify(a,1));
+        assert(!first.FlushAndVerify(b,1));
         second.RequestFlush(b,1,0,1);
         second.CheckFlush();
     }

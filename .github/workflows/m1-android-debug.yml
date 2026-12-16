@@ -43,7 +43,7 @@ jobs:
           chmod +x ./gradlew
           set -o pipefail
           for delay in 30 90 0; do
-            if ./gradlew --no-daemon :app:assembleGitHubProdDebug 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+            if ./gradlew --no-daemon :app:assembleGitHubProdDebug :app:testGitHubProdDebugUnitTest --tests me.magnum.melonds.PlayerSaveTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
               exit 0
             fi
             if [[ "$delay" == 0 ]] || ! grep -Eq 'Received status code (429|502|503|504)|Read timed out|Connection reset' "$RUNNER_TEMP/gradle.log"; then
