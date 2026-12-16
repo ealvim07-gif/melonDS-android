@@ -49,6 +49,8 @@
         pthread_mutex_unlock(&semaphore->mutex);
     }
 
+    static thread_local unsigned timedOutWaits = 0;
+
     bool Semaphore_TryWait(Semaphore* sema, int timeout_ms)
     {
         AndroidSemaphore* semaphore = (AndroidSemaphore*) sema;
@@ -63,8 +65,11 @@
             deadline.tv_sec += deadline.tv_nsec / 1000000000L;
             deadline.tv_nsec %= 1000000000L;
             while (semaphore->val == 0)
-                if (pthread_cond_timedwait(&semaphore->cond, &semaphore->mutex, &deadline) != 0)
-                    break;
+            {
+                const int rc = pthread_cond_timedwait(&semaphore->cond, &semaphore->mutex, &deadline);
+                if (rc == ETIMEDOUT && !semaphore->val) ++timedOutWaits;
+                if (rc) break;
+            }
         }
         const bool result = semaphore->val > 0;
         if (result) --semaphore->val;

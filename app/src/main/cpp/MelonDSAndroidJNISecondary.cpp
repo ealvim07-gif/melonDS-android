@@ -86,12 +86,13 @@ namespace
             double currentTick = secondaryNowMs();
             double delay = currentTick - lastTick;
 
-            // Secondary instance always runs at 60 FPS (no fast-forward)
-            double frameTimeStep = (double) nLines / (60.0 * 263.0) * 1000.0;
+            const int target = LocalSession::target(1);
+            double frameTimeStep = target > 0 ? (double)nLines / (target * 263.0) * 1000.0 : 0;
             if (frameTimeStep < 1)
                 frameTimeStep = 1;
 
-            frameLimitError += frameTimeStep - delay;
+            if (target > 0) frameLimitError += frameTimeStep - delay;
+            else frameLimitError = 0;
             if (frameLimitError < -frameTimeStep)
                 frameLimitError = -frameTimeStep;
             if (frameLimitError > frameTimeStep)
@@ -394,7 +395,7 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_counters(JNIEnv* env, jobject, jin
         p.cpu.load(), p.render.load(), p.wait.load(), p.last.load(),
         p.jit.load(), p.renderer.load(), p.loaded.load(), p.writes.load(), p.errors.load(),
         p.egl.load(), p.jni.load(), p.drops.load(), p.timeouts.load(), p.acks.load(),
-        id ? 60 : SessionMeter::requested.load(), SessionMeter::paired.load(),
+        LocalSession::showSecond.load() == (id == 1) ? SessionMeter::requested.load() : 60, SessionMeter::paired.load(),
         LocalSession::sent[id].load(), LocalSession::received[id].load()
     };
     auto count = sizeof(values)/sizeof(values[0]);

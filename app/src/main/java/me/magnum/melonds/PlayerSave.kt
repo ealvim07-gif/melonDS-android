@@ -5,6 +5,11 @@ import java.io.FileOutputStream
 import java.io.InputStream
 
 internal class PlayerSave(val file: File, val code: Int, val size: Int) {
+    fun backups(): List<File> = file.parentFile?.listFiles()?.filter {
+        it.name.startsWith(file.name + "-") && it.extension == "bak" &&
+            it.length() == size.toLong() && size > 0
+    }?.sortedByDescending { it.lastModified() }.orEmpty()
+
     fun read(input: InputStream): ByteArray {
         require(size in 512..67108864)
         val bytes = ByteArray(size)

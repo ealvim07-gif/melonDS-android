@@ -1,3 +1,4 @@
+#include <cerrno>
 #include "FrameUploadPolicy.h"
 #include "LocalSession.h"
 #include <cassert>
@@ -45,6 +46,20 @@ static void checkTransitions() {
 
 int main() {
     checkTransitions();
+    LocalSession::fastForward=true;
+    for (int target : {120,180,240,-60}) {
+        SessionMeter::requested=target;
+        for (int i=0;i<200;i++) {
+            int id=i%2;
+            LocalSession::showSecond=id==1;
+            assert(LocalSession::target(id)==target && LocalSession::target(1-id)==60);
+            SessionMeter::pair(true);
+            assert(LocalSession::target(0)==60 && LocalSession::target(1)==60);
+            SessionMeter::pair(false);
+        }
+    }
+    LocalSession::fastForward=false;
+    assert(LocalSession::target(1)==60);
     FrameUploadPolicy policy;
     int uploads = 0;
     for (int i=0;i<240;++i) {
@@ -58,6 +73,7 @@ int main() {
     assert(!Semaphore_TryWait(sem));
     auto start = std::chrono::steady_clock::now();
     assert(!Semaphore_TryWait(sem, 10));
+    assert(timedOutWaits == 1);
     assert(std::chrono::steady_clock::now() - start >= 9ms);
     std::thread wake([&]{ std::this_thread::sleep_for(5ms); Semaphore_Post(sem); });
     assert(Semaphore_TryWait(sem, 1500));

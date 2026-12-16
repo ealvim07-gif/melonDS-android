@@ -20,7 +20,7 @@ internal class FrameSample {
         val requested = if (v[18] <= 0) "unlimited" else "${v[18]/60.0}x"
         val status = "ageMs=$age renderer=$renderer JIT=${v[8]} requested=$requested paired=${v[19]} " +
             "sram=${v[10]} writes=${v[11]} writeErrors=${v[12]} eglErrors=${v[13]} jniErrors=${v[14]} " +
-            "tx=${v[20]} rx=${v[21]} txRejected=${v[15]} timeoutEstimate=${v[16]} ackTx=${v[17]}"
+            "tx=${v[20]} rx=${v[21]} txRejected=${v[15]} timeouts=${v[16]} ackTx=${v[17]}"
         if (old == null || v[0] <= old[0] || v[1] < old[1]) {
             fps = 0f
             speed = 0.0

@@ -908,13 +908,13 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
-    private fun launchPlayer(mode: Int, confirmed: Boolean, source: android.net.Uri? = null) {
+    private fun launchPlayer(mode: Int, confirmed: Boolean, source: android.net.Uri? = null, backup: java.io.File? = null) {
         lifecycleScope.launch {
             try {
                 val rom = checkNotNull(pendingRom)
                 val save = checkNotNull(pendingSave)
                 withContext(Dispatchers.IO) {
-                    val imported = source?.let {
+                    val imported = backup?.inputStream()?.use(save::read) ?: source?.let {
                         val name = androidx.documentfile.provider.DocumentFile.fromSingleUri(applicationContext, it)?.name.orEmpty()
                         require(name.endsWith(".sav", true) || name.endsWith(".srm", true))
                         checkNotNull(contentResolver.openInputStream(it)).use(save::read)
@@ -933,7 +933,15 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun chooseSource(mode: Int, confirmed: Boolean) {
-        if (mode == 2) {
+        if (mode == 4) {
+            val copies = pendingSave?.backups().orEmpty()
+            if (copies.isEmpty()) return saveError()
+            val labels = copies.map { java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.lastModified())) }
+            AlertDialog.Builder(this)
+                .setTitle("Restaurar cópia do Player 2")
+                .setItems(labels.toTypedArray()) { _, index -> launchPlayer(2, confirmed, backup = copies[index]) }
+                .setOnCancelListener { finishPlayerPicker() }.show()
+        } else if (mode == 2) {
             replacementApproved = confirmed
             importPlayer.launch(arrayOf("*/*"))
         } else launchPlayer(mode, confirmed)
@@ -954,8 +962,8 @@ class EmulatorActivity : AppCompatActivity() {
                 pendingSave = save
                 pendingRom = uri
                 val exists = save.file.length() > 0
-                val options = arrayOf("Continuar save do Player 2", "Copiar save do Player 1", "Importar .sav ou .srm", "Iniciar novo jogo")
-                val available = options.indices.filter { it == 3 || (it == 0 && exists) || (it in 1..2 && save.size > 0) }
+                val options = arrayOf("Continuar save do Player 2", "Copiar save do Player 1", "Importar .sav ou .srm", "Iniciar novo jogo", "Restaurar cópia de segurança")
+                val available = options.indices.filter { it == 3 || (it == 4 && save.backups().isNotEmpty()) || (it == 0 && exists) || (it in 1..2 && save.size > 0) }
                 AlertDialog.Builder(this@EmulatorActivity)
                     .setTitle("Player 2 · Save interno")
                     .setItems(available.map { options[it] }.toTypedArray()) { _, index ->

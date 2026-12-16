@@ -1,4 +1,5 @@
 // GPL-3.0-or-later. Headless x86_64 fixture, no ROM or proprietary BIOS required.
+#include <cerrno>
 #include <cassert>
 #include <chrono>
 #include <cstdio>

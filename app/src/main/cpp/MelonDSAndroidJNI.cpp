@@ -48,9 +48,7 @@ bool paused;
 std::atomic_bool isThreadReallyPaused = false;
 int observedFrames = 0;
 std::atomic<float> fps{0};
-std::atomic<int> targetFps{60};
 float fastForwardSpeedMultiplier;
-std::atomic_bool limitFps{true};
 bool isFastForwardEnabled = false;
 
 jobject globalCameraManager;
@@ -248,8 +246,6 @@ Java_me_magnum_melonds_MelonEmulator_startEmulation(JNIEnv* env, jobject thiz)
     isThreadReallyPaused = false;
     observedFrames = 0;
     fps = 0;
-    limitFps = true;
-    targetFps = 60;
     SessionMeter::requested = 60;
     LocalSession::fastForward = false;
     isFastForwardEnabled = false;
@@ -542,12 +538,8 @@ Java_me_magnum_melonds_MelonEmulator_setFastForwardEnabled(JNIEnv* env, jobject 
     LocalSession::fastForward = enabled;
     isFastForwardEnabled = enabled;
     if (enabled) {
-        limitFps = fastForwardSpeedMultiplier > 0;
-        targetFps = 60 * fastForwardSpeedMultiplier;
-        SessionMeter::requested = targetFps.load();
+        SessionMeter::requested = static_cast<int>(60 * fastForwardSpeedMultiplier);
     } else {
-        limitFps = true;
-        targetFps = 60;
         SessionMeter::requested = 60;
     }
 
@@ -584,9 +576,7 @@ Java_me_magnum_melonds_MelonEmulator_updateEmulatorConfiguration(JNIEnv* env, jo
     MelonDSAndroid::updateEmulatorConfiguration(std::make_unique<MelonDSAndroid::EmulatorConfiguration>(std::move(newConfiguration)));
 
     if (isFastForwardEnabled) {
-        limitFps = fastForwardSpeedMultiplier > 0;
-        targetFps = 60 * fastForwardSpeedMultiplier;
-        SessionMeter::requested = targetFps.load();
+        SessionMeter::requested = static_cast<int>(60 * fastForwardSpeedMultiplier);
 
         if (performanceHintSession != nullptr) {
             if (fastForwardSpeedMultiplier > 0) {
@@ -687,13 +677,12 @@ void* emulate(void*)
         double delay = currentTick - lastTick;
 
         // All times are in ms
-        const bool wireless = SessionMeter::paired.load();
-        const int target = wireless ? 60 : std::max(1, targetFps.load());
-        double frameTimeStep = (double) nLines / (target * 263.0) * 1000.0;
+        const int target = LocalSession::target(0);
+        double frameTimeStep = (double) nLines / (std::max(1,target) * 263.0) * 1000.0;
         if (frameTimeStep < 1)
             frameTimeStep = 1;
 
-        if (wireless || limitFps)
+        if (target > 0)
         {
             frameLimitError += frameTimeStep - delay;
             if (frameLimitError < -frameTimeStep)

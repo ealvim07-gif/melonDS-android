@@ -340,7 +340,7 @@ u32 MelonInstance::runFrame()
     }
 
     const bool hidden = LocalSession::showSecond.load() != (instanceId == 1);
-    const bool fast = !instanceId && LocalSession::fastForward.load() && !SessionMeter::paired.load();
+    const bool fast = LocalSession::target(instanceId) != 60;
     const int skip = SessionMeter::skip.load();
     const bool accelerated = nds->GPU.GetRenderer3D().Accelerated;
     const bool publish = accelerated || (!hidden && (skip < 0 ?

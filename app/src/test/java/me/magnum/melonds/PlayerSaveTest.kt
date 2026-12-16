@@ -36,7 +36,8 @@ class PlayerSaveTest {
             assertArrayEquals(original, file.readBytes())
             assertTrue(save.install(bytes, true) { true })
             assertTrue(PlayerSave(file, 1, save.size).install(null, false) { file.readBytes().contentEquals(bytes) })
-            assertTrue(dir.listFiles()!!.filter { it.extension == "bak" }.size == 2)
+            assertEquals(2, save.backups().size)
+            assertArrayEquals(original, save.backups().first().inputStream().use(save::read))
             assertTrue(save.install(ByteArray(0), true) { true })
             assertEquals(0L, file.length())
         } finally { dir.deleteRecursively() }

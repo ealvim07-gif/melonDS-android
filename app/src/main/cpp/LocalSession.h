@@ -12,6 +12,12 @@ inline std::shared_mutex gate;
 inline std::atomic_bool showSecond{false}, fastForward{false}, secondaryStopped{false};
 inline std::atomic<unsigned> sent[2]{}, received[2]{};
 inline bool radio[2]{};
+// Nonpositive means unlimited. Hidden players and paired radios run normally.
+inline int target(int id) {
+    if (!fastForward.load() || SessionMeter::paired.load() || showSecond.load() != (id == 1))
+        return 60;
+    return SessionMeter::requested.load();
+}
 inline void enable(bool local) {
     using namespace melonDS;
     std::unique_lock lock(gate);

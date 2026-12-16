@@ -16,6 +16,7 @@
     with melonDS. If not, see http://www.gnu.org/licenses/.
 */
 
+#include <cerrno>
 #include <cassert>
 #include <chrono>
 #include <dlfcn.h>
@@ -470,12 +471,12 @@ namespace Platform
         std::shared_lock guard(LocalSession::gate);
         const int id = emulatorInstance->getInstanceId();
         const auto begin = SessionMeter::ns();
-        const auto timeout = MPInterface::Get().GetRecvTimeout();
+        const auto previousTimeouts = timedOutWaits;
         const auto result = MPInterface::Get().RecvHostPacket(id, data, timestamp);
         if (result > 0) ++LocalSession::received[id];
         const auto elapsed = SessionMeter::ns() - begin;
         SessionMeter::player[id].wait += elapsed;
-        if (!result && timeout>0 && elapsed>=timeout*1000000LL) ++SessionMeter::player[id].timeouts;
+        SessionMeter::player[id].timeouts += timedOutWaits - previousTimeouts;
         return result;
     }
 
@@ -485,12 +486,12 @@ namespace Platform
         std::shared_lock guard(LocalSession::gate);
         const int id = emulatorInstance->getInstanceId();
         const auto begin = SessionMeter::ns();
-        const auto timeout = MPInterface::Get().GetRecvTimeout();
+        const auto previousTimeouts = timedOutWaits;
         const auto result = MPInterface::Get().RecvReplies(id, data, timestamp, aidmask);
         if (result > 0) ++LocalSession::received[id];
         const auto elapsed = SessionMeter::ns() - begin;
         SessionMeter::player[id].wait += elapsed;
-        if (!result && timeout>0 && elapsed>=timeout*1000000LL) ++SessionMeter::player[id].timeouts;
+        SessionMeter::player[id].timeouts += timedOutWaits - previousTimeouts;
         return result;
     }
 
