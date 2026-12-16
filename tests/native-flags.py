@@ -15,6 +15,10 @@ for entry in json.loads(max(db,key=lambda p:p.stat().st_mtime).read_text()):
         assert opt in {"-O2","-O3"} and "-ffast-math" not in args
         assert "-flto=thin" in args and any(x.startswith("-DJIT_ENABLED") for x in args), name
         seen.add(name)
+    if name in {"LocalMP.cpp","MPInterface.cpp","xxhash.c","blip_buf.c"}:
+        print(name, opt)
+        assert opt in {"-O2","-O3"} and "-ffast-math" not in args, name
+        seen.add(name)
     if opt in ("-O0","default") and name.endswith((".cpp",".c")): print("unoptimized",name)
 print("ARM64 flags",groups)
-assert len(seen)==7, seen
+assert len(seen)==11, seen

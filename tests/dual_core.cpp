@@ -209,12 +209,12 @@ int main() {
     for(bool jit: {false,true}) for(int count: {1,2}) {
         auto a=boot(ids[0],jit);
         auto b=count==2 ? boot(ids[1],jit) : nullptr;
-        for (bool fast: {false,true}) {
+        for (int target: {60,120,180,240,0}) {
             auto run=[&](NDS& ds) {
                 auto start=std::chrono::steady_clock::now();
                 for(int i=1;i<=60;i++){
                     assert(ds.RunFrame()>0);
-                    if(!fast) std::this_thread::sleep_until(start+std::chrono::microseconds(i*1000000/60));
+                    if(target) std::this_thread::sleep_until(start+std::chrono::microseconds(i*1000000/target));
                 }
             };
             auto start=Platform::GetUSCount();
@@ -222,7 +222,8 @@ int main() {
             if(b) peer=std::thread(run,std::ref(*b));
             run(*a);
             if(b) peer.join();
-            printf("jit=%d cores=%d uncapped=%d frames/s per core=%.2f\n",jit,count,fast,60e6/(Platform::GetUSCount()-start));
+            double fps=60e6/(Platform::GetUSCount()-start);
+            printf("jit=%d cores=%d target=%d frames/s per core=%.2f speed=%.3fx\n",jit,count,target,fps,fps/60.0);
             fflush(stdout);
         }
         if(b) {
