@@ -101,9 +101,10 @@ namespace MelonDSAndroid
             RetroAchievements::RetroAchievementsManager::EventMessenger = androidEventMessenger;
         }
 
-        // Enable local multiplayer between instances running in this process. Only set it once, otherwise the existing
-        // MP state (and any instance already connected to it) would be discarded
-        if (MPInterface::GetType() != MPInterface_Local)
+        // Keep the normal single-instance emulator on the default MP interface.
+        // LocalMP is activated only when Player 2 is actually created; the primary
+        // emulation thread must be paused by the caller before setting up instance 1.
+        if (instanceId == 1 && MPInterface::GetType() != MPInterface_Local)
             MPInterface::Set(MPInterface_Local);
 
         auto instanceArgs = BuildArgsFromConfiguration(*currentConfiguration, instanceId);
