@@ -3,7 +3,7 @@
 
 NdkPerformanceHintManager::NdkPerformanceHintManager()
 {
-    void* handle = dlopen("libandroid.so", RTLD_NOW);
+    static void* const handle = dlopen("libandroid.so", RTLD_NOW);
     if (handle == nullptr)
         return;
 

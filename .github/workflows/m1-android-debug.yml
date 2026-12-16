@@ -51,11 +51,11 @@ jobs:
       - name: Build debug APK
         run: |
           mkdir -p app/src/main/assets
-          printf 'app=%s core=%s\n' "$GITHUB_SHA" "$(git -C melonDS-android-lib rev-parse HEAD)" >app/src/main/assets/build-revisions.txt
+          printf 'app=%s core=%s mode=arm64-O2-ThinLTO\n' "$GITHUB_SHA" "$(git -C melonDS-android-lib rev-parse HEAD)" >app/src/main/assets/build-revisions.txt
           chmod +x ./gradlew
           set -o pipefail
           for delay in 30 90 0; do
-            if ./gradlew -Parm64Perf=true --no-daemon :app:assembleGitHubProdDebug :app:testGitHubProdDebugUnitTest --tests me.magnum.melonds.PlayerSaveTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+            if ./gradlew -Parm64Perf=true -Parm64Thin=true --no-daemon :app:assembleGitHubProdDebug :app:testGitHubProdDebugUnitTest --tests me.magnum.melonds.PlayerSaveTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
               exit 0
             fi
             if [[ "$delay" == 0 ]] || ! grep -Eq 'Received status code (429|502|503|504)|Read timed out|Connection reset' "$RUNNER_TEMP/gradle.log"; then

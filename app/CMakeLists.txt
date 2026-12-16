@@ -80,3 +80,11 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
         target_compile_options(${target} PRIVATE "$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:CXX>>:-O2>")
     endforeach()
 endif()
+
+# Separate experimental link mode. Keep symbols and regular IEEE semantics.
+if(ARM64_THIN AND ANDROID_ABI STREQUAL "arm64-v8a")
+    foreach(target core melonDS-android-frontend)
+        target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-flto=thin>")
+    endforeach()
+    target_link_options(melonDS-android-frontend PRIVATE -flto=thin)
+endif()

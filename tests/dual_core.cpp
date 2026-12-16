@@ -1,5 +1,6 @@
 // GPL-3.0-or-later. Headless x86_64 fixture, no ROM or proprietary BIOS required.
 #include <cerrno>
+#include "SessionMeter.h"
 #include <cassert>
 #include <chrono>
 #include <cstdio>
@@ -239,6 +240,27 @@ int main() {
             }
             assert(radio[0] && radio[1]);
             assert(memcmp(a->Wifi.GetMAC(), b->Wifi.GetMAC(),6)!=0);
+            SessionMeter::pair(true);
+            auto begin=Platform::GetUSCount();
+            auto advance=[](NDS& ds, int id) {
+                for (int i=0;i<90;++i) {
+                    ds.GPU.OmitDisplay=(i/5)%2!=id;
+                    ds.SPU.DiscardHostOutput=id==1;
+                    auto cycles=ds.GetSysClockCycles(0);
+                    assert(ds.RunFrame()==263);
+                    SessionMeter::player[id].cycles+=ds.GetSysClockCycles(0)-cycles;
+                    SessionMeter::pace(id);
+                }
+            };
+            std::thread peer(advance,std::ref(*b),1);
+            advance(*a,0);
+            peer.join();
+            SessionMeter::pair(false);
+            assert(radio[0] && radio[1]);
+            assert(a->GetSysClockCycles(0)==b->GetSysClockCycles(0));
+            printf("radio paired jit=%d switches=17 fps=%.2f paceMs=%.2f/%.2f\n",jit,
+                90e6/(Platform::GetUSCount()-begin),SessionMeter::player[0].pacing.exchange(0)/1e6,
+                SessionMeter::player[1].pacing.exchange(0)/1e6);
             checkLink(a->Wifi,b->Wifi,42);
             checkLink(b->Wifi,a->Wifi,73);
             for(auto ds:{a.get(),b.get()}) ds->Wifi.SetPowerCnt(0);

@@ -12,6 +12,7 @@ plugins {
 }
 
 val arm64Perf = providers.gradleProperty("arm64Perf").orNull == "true"
+val arm64Thin = providers.gradleProperty("arm64Thin").orNull == "true"
 
 android {
     signingConfigs {
@@ -43,6 +44,7 @@ android {
         }
         externalNativeBuild {
             cmake {
+                if (arm64Thin) arguments("-DARM64_THIN=ON")
                 cppFlags("-std=c++17 -Wno-write-strings")
             }
         }

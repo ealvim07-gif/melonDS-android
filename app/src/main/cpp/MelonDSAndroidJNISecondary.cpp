@@ -1,4 +1,7 @@
 #include "LocalSession.h"
+#include <android/api-level.h>
+#include <unistd.h>
+#include "performancehint/NdkPerformanceHintManager.h"
 #include "ROMList.h"
 // JNI bindings for the secondary emulator instance (instance 1), used for local multiplayer.
 // The primary instance (instance 0) is still handled by MelonDSAndroidJNI.cpp, which is left untouched.
@@ -57,6 +60,9 @@ namespace
         pthread_cond_broadcast(&secondaryCond);
         pthread_mutex_unlock(&secondaryMutex);
         if (!ready) return nullptr;
+        // Owned exclusively by P2. No affinity or frequency overrides.
+        std::unique_ptr<NdkPerformanceHintManager> hint;
+        const bool supportsHints = android_get_device_api_level() >= 33;
 
         for (;;)
         {
@@ -81,7 +87,17 @@ namespace
             }
             pthread_mutex_unlock(&secondaryMutex);
 
+            const bool useHints = supportsHints && SessionMeter::profile.load() == 2;
+            if (useHints && !hint) {
+                hint = std::make_unique<NdkPerformanceHintManager>();
+                hint->createSession(gettid(), 1000000000LL/60);
+            } else if (!useHints && hint) {
+                hint->destroySession();
+                hint.reset();
+            }
+            auto workStart = hint ? SessionMeter::ns() : 0;
             u32 nLines = MelonDSAndroid::loop(kSecondaryInstanceId);
+            if (hint) hint->reportActualWorkDuration(SessionMeter::ns()-workStart);
 
             double currentTick = secondaryNowMs();
             double delay = currentTick - lastTick;
@@ -121,8 +137,9 @@ namespace
             }
         }
 
+        if (hint) hint->destroySession();
         MelonDSAndroid::stop(kSecondaryInstanceId);
-        pthread_exit(nullptr);
+        return nullptr;
     }
 }
 
