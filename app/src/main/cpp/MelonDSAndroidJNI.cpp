@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <jni.h>
@@ -45,10 +46,10 @@ bool stop;
 bool paused;
 std::atomic_bool isThreadReallyPaused = false;
 int observedFrames = 0;
-float fps = 0;
-int targetFps;
+std::atomic<float> fps{0};
+std::atomic<int> targetFps{60};
 float fastForwardSpeedMultiplier;
-bool limitFps = true;
+std::atomic_bool limitFps{true};
 bool isFastForwardEnabled = false;
 
 jobject globalCameraManager;
@@ -244,6 +245,8 @@ Java_me_magnum_melonds_MelonEmulator_startEmulation(JNIEnv* env, jobject thiz)
 {
     stop = false;
     isThreadReallyPaused = false;
+    observedFrames = 0;
+    fps = 0;
     limitFps = true;
     targetFps = 60;
     isFastForwardEnabled = false;
@@ -337,6 +340,21 @@ Java_me_magnum_melonds_MelonEmulator_resumeEmulation(JNIEnv* env, jobject thiz)
     if (started) {
         pthread_mutex_unlock(&emuThreadMutex);
     }
+}
+
+JNIEXPORT jboolean JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_awaitPrimaryPause(JNIEnv*, jobject)
+{
+    if (!started) return JNI_FALSE;
+    timespec deadline{};
+    clock_gettime(CLOCK_REALTIME, &deadline);
+    deadline.tv_sec += 3;
+    pthread_mutex_lock(&emuThreadMutex);
+    while (paused && !stop && !isThreadReallyPaused)
+        if (pthread_cond_timedwait(&emuThreadCond, &emuThreadMutex, &deadline)) break;
+    const bool ready = paused && !stop && isThreadReallyPaused;
+    pthread_mutex_unlock(&emuThreadMutex);
+    return ready;
 }
 
 JNIEXPORT void JNICALL
@@ -630,11 +648,13 @@ void* emulate(void*)
         pthread_mutex_lock(&emuThreadMutex);
         if (paused) {
             isThreadReallyPaused = true;
+            pthread_cond_broadcast(&emuThreadCond);
             while (paused && !stop)
                 pthread_cond_wait(&emuThreadCond, &emuThreadMutex);
 
             frameLimitError = 0;
-            lastTick = getCurrentMillis();
+            lastMeasureFpsTick = lastTick = getCurrentMillis();
+            observedFrames = 0;
             isThreadReallyPaused = false;
         }
 
@@ -657,7 +677,7 @@ void* emulate(void*)
         double delay = currentTick - lastTick;
 
         // All times are in ms
-        double frameTimeStep = (double) nLines / ((float) targetFps * 263.0) * 1000.0;
+        double frameTimeStep = (double) nLines / (std::max(1, targetFps.load()) * 263.0) * 1000.0;
         if (frameTimeStep < 1)
             frameTimeStep = 1;
 

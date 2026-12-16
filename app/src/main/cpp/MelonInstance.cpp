@@ -35,7 +35,7 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
     net(net),
     screenshotRenderer(std::move(screenshotRenderer)),
     consoleType(consoleType),
-    rewindManager(configuration->rewindEnabled, configuration->rewindLengthSeconds, configuration->rewindCaptureSpacingSeconds, kRewindBufferSize, kRewindScreenshotSize)
+    rewindManager(instanceId == 0 && configuration->rewindEnabled, configuration->rewindLengthSeconds, configuration->rewindCaptureSpacingSeconds, kRewindBufferSize, kRewindScreenshotSize)
 {
     // Software renderer is always used during initialisation. Actual renderer will be set of first frame run
     currentRenderer = Renderer::Software;
@@ -55,7 +55,11 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
         nds = new NDS(std::move(*args), this);
     }
 
-    if (configuration->userInternalFirmwareAndBios)
+    if (instanceId == 1)
+    {
+        // Keep player two firmware changes in memory only.
+    }
+    else if (configuration->userInternalFirmwareAndBios)
     {
         std::filesystem::path firmwarePath = MelonDSAndroid::internalFilesDir;
         firmwarePath /= "wfcsettings.bin";
@@ -82,7 +86,7 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
 
 MelonInstance::~MelonInstance()
 {
-    frameQueue.clear();
+    if (instanceId == 0) frameQueue.clear();
     net->UnregisterInstance(instanceId);
     delete nds;
 }
@@ -124,6 +128,7 @@ bool MelonInstance::loadRom(std::string romPath, std::string sramPath)
     }
     else if (!Platform::CheckFileWritable(sramPath))
     {
+        CloseFile(sramFile);
         return false;
     }
 
@@ -131,7 +136,11 @@ bool MelonInstance::loadRom(std::string romPath, std::string sramPath)
 
     FileRewind(sramFile);
     sramData = std::make_unique<u8[]>(sramFileLength);
-    FileRead(sramData.get(), sramFileLength, 1, sramFile);
+    if (sramFileLength && FileRead(sramData.get(), sramFileLength, 1, sramFile) != 1)
+    {
+        CloseFile(sramFile);
+        return false;
+    }
     CloseFile(sramFile);
 
     NDSCart::NDSCartArgs cartargs{
@@ -416,6 +425,7 @@ void MelonInstance::stop()
 {
     retroAchievementsManager = nullptr;
     screenshotRenderer->cleanup();
+    if (instanceId == 1) frameQueue.clear();
 }
 
 void MelonInstance::updateMotionData(float ax, float ay, float az, float rx, float ry, float rz)
@@ -533,7 +543,7 @@ void MelonInstance::updateConfiguration(std::shared_ptr<EmulatorConfiguration> n
         nds->SPU.SetDegrade10Bit(static_cast<AudioBitDepth>(newConfiguration->audioSettings.audioBitrate));
     }
 
-    rewindManager.UpdateRewindSettings(newConfiguration->rewindEnabled, newConfiguration->rewindLengthSeconds, newConfiguration->rewindCaptureSpacingSeconds);
+    rewindManager.UpdateRewindSettings(instanceId == 0 && newConfiguration->rewindEnabled, newConfiguration->rewindLengthSeconds, newConfiguration->rewindCaptureSpacingSeconds);
 
     currentConfiguration = newConfiguration;
     isRenderConfigurationDirty = true;
@@ -649,6 +659,11 @@ std::vector<RetroAchievements::RARuntimeAchievement> MelonInstance::getRuntimeAc
 
 void MelonInstance::updateRenderer()
 {
+    if (instanceId == 1)
+    {
+        // The secondary starts with the software renderer and stays at native resolution.
+        return;
+    }
     Renderer newRenderer = currentConfiguration->renderer;
 
     if (newRenderer != currentRenderer)

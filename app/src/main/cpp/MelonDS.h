@@ -59,7 +59,7 @@ namespace MelonDSAndroid {
     extern void pressKey(u32 key, int instanceId = 0);
     extern void releaseKey(u32 key, int instanceId = 0);
     extern void updateMotionData(float ax, float ay, float az, float rx, float ry, float rz, int instanceId = 0);
-    extern void start(int instanceId = 0);
+    extern bool start(int instanceId = 0);
     extern u32 loop(int instanceId = 0);
     extern Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline, int instanceId = 0);
     extern void pause(int instanceId = 0);

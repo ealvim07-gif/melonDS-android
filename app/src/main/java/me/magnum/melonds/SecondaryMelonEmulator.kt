@@ -29,7 +29,9 @@ object SecondaryMelonEmulator {
 
     private external fun bootFirmwareInternal(): Int
 
-    external fun startEmulation()
+    external fun awaitPrimaryPause(): Boolean
+
+    external fun startEmulation(): Boolean
 
     external fun presentFrame(deadlineNs: Long, frameRenderCallback: FrameRenderCallback)
 

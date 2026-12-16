@@ -1,0 +1,23 @@
+#pragma once
+#include <mutex>
+#include <shared_mutex>
+#include "net/MPInterface.h"
+
+// A callback owns a shared lock through the entire virtual call. Receivers
+// may block briefly, so a sender must be allowed to enter concurrently.
+namespace LocalSession {
+inline std::shared_mutex gate;
+inline bool radio[2]{};
+inline void enable(bool local) {
+    using namespace melonDS;
+    std::unique_lock lock(gate);
+    const auto target = local ? MPInterface_Local : MPInterface_Dummy;
+    if (MPInterface::GetType() != target) {
+        MPInterface::Set(target);
+        if (local)
+            for (int i=0; i<2; ++i)
+                if (radio[i]) MPInterface::Get().Begin(i);
+    }
+    if (!local) radio[1] = false;
+}
+}

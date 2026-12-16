@@ -32,7 +32,8 @@ namespace
     bool secondaryPaused = false;
     std::atomic_bool secondaryReallyPaused(false);
     int secondaryObservedFrames = 0;
-    float secondaryFps = 0;
+    std::atomic<float> secondaryFps{0};
+    bool bootFinished, bootOk;
 
     double secondaryNowMs()
     {
@@ -47,7 +48,13 @@ namespace
         double lastMeasureFpsTick = lastTick;
         double frameLimitError = 0.0;
 
-        MelonDSAndroid::start(kSecondaryInstanceId);
+        const bool ready = MelonDSAndroid::start(kSecondaryInstanceId);
+        pthread_mutex_lock(&secondaryMutex);
+        bootOk = ready;
+        bootFinished = true;
+        pthread_cond_broadcast(&secondaryCond);
+        pthread_mutex_unlock(&secondaryMutex);
+        if (!ready) return nullptr;
 
         for (;;)
         {
@@ -59,7 +66,8 @@ namespace
                     pthread_cond_wait(&secondaryCond, &secondaryMutex);
 
                 frameLimitError = 0;
-                lastTick = secondaryNowMs();
+                lastMeasureFpsTick = lastTick = secondaryNowMs();
+                secondaryObservedFrames = 0;
                 secondaryReallyPaused = false;
             }
 
@@ -147,18 +155,32 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_bootFirmwareInternal(JNIEnv* env, 
     return MelonDSAndroid::bootFirmware(kSecondaryInstanceId);
 }
 
-JNIEXPORT void JNICALL
-Java_me_magnum_melonds_SecondaryMelonEmulator_startEmulation(JNIEnv* env, jobject thiz)
+JNIEXPORT jboolean JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_startEmulation(JNIEnv*, jobject)
 {
-    secondaryStop = false;
+    if (secondaryStarted) return JNI_FALSE;
+    secondaryStop = bootFinished = bootOk = false;
+    secondaryPaused = true;
     secondaryReallyPaused = false;
-
-    pthread_mutex_init(&secondaryMutex, nullptr);
-    pthread_cond_init(&secondaryCond, nullptr);
-    pthread_create(&secondaryThread, nullptr, secondaryEmulate, nullptr);
-    pthread_setname_np(secondaryThread, "EmulatorThread2");
-
+    secondaryFps = 0;
+    secondaryObservedFrames = 0;
+    if (pthread_mutex_init(&secondaryMutex, nullptr)) return JNI_FALSE;
+    if (pthread_cond_init(&secondaryCond, nullptr)) {
+        pthread_mutex_destroy(&secondaryMutex);
+        return JNI_FALSE;
+    }
+    if (pthread_create(&secondaryThread, nullptr, secondaryEmulate, nullptr)) {
+        pthread_cond_destroy(&secondaryCond);
+        pthread_mutex_destroy(&secondaryMutex);
+        return JNI_FALSE;
+    }
     secondaryStarted = true;
+    pthread_setname_np(secondaryThread, "EmulatorThread2");
+    pthread_mutex_lock(&secondaryMutex);
+    while (!bootFinished) pthread_cond_wait(&secondaryCond, &secondaryMutex);
+    const bool ok = bootOk;
+    pthread_mutex_unlock(&secondaryMutex);
+    return ok;
 }
 
 JNIEXPORT void JNICALL

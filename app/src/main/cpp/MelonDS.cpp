@@ -19,7 +19,7 @@
 #include "MelonInstance.h"
 #include "RewindManager.h"
 #include "ROMManager.h"
-#include "MPInterface.h"
+#include "LocalSession.h"
 #include "AndroidCameraHandler.h"
 #include "renderer/ScreenshotRenderer.h"
 #include "renderer/FrameQueue.h"
@@ -74,7 +74,7 @@ namespace MelonDSAndroid
         currentConfiguration = std::make_shared<EmulatorConfiguration>(std::move(emulatorConfiguration));
         internalFilesDir = currentConfiguration->internalFilesDir;
 
-        // The Net object is shared by all instances (each one registers itself on it). Only create it if it doesn't exist yet
+        // Only the primary instance owns the internet driver.
         if (net)
             return;
 
@@ -89,7 +89,7 @@ namespace MelonDSAndroid
         if (instanceId < 0 || instanceId >= kMaxInstances)
             return;
 
-        // Secondary instances share the configuration and the Net of the primary one, so it must already be running
+        // Secondary instances share the initial configuration of the primary one, so it must already be running
         if (instanceId > 0 && (!currentConfiguration || !net || !getInstance(0)))
             return;
 
@@ -101,11 +101,9 @@ namespace MelonDSAndroid
             RetroAchievements::RetroAchievementsManager::EventMessenger = androidEventMessenger;
         }
 
-        // Keep the normal single-instance emulator on the default MP interface.
-        // LocalMP is activated only when Player 2 is actually created; the primary
-        // emulation thread must be paused by the caller before setting up instance 1.
-        if (instanceId == 1 && MPInterface::GetType() != MPInterface_Local)
-            MPInterface::Set(MPInterface_Local);
+        // A second DSi would share writable NAND. Restrict the local pair to DS.
+        if (instanceId == 1 && (currentConfiguration->consoleType != 0 || getInstance(1)))
+            return;
 
         auto instanceArgs = BuildArgsFromConfiguration(*currentConfiguration, instanceId);
         if (!instanceArgs.has_value())
@@ -120,7 +118,7 @@ namespace MelonDSAndroid
             instanceId,
             currentConfiguration,
             std::move(instanceArgs.value()),
-            net,
+            instanceId == 0 ? net : std::make_shared<Net>(),
             std::make_unique<ScreenshotRenderer>(screenshotBufferPointer),
             currentConfiguration->consoleType
         );
@@ -129,6 +127,8 @@ namespace MelonDSAndroid
             std::lock_guard<std::mutex> lock(instancesMutex);
             instances[instanceId] = newInstance;
         }
+
+        if (instanceId == 1) LocalSession::enable(true);
 
         // Only instance 0 produces audio. Other instances are silent
         if (instanceId == 0)
@@ -280,11 +280,11 @@ namespace MelonDSAndroid
             instance->updateMotionData(ax, ay, az, rx, ry, rz);
     }
 
-    void start(int instanceId)
+    bool start(int instanceId)
     {
         auto instance = getInstance(instanceId);
         if (!instance)
-            return;
+            return false;
 
         // The shared OpenGL context can only be current on one thread at a time, so only instance 0 uses it.
         // Other instances must run with the software renderer
@@ -305,12 +305,16 @@ namespace MelonDSAndroid
             else
             {
                 Platform::Log(Platform::LogLevel::Error, "Failed to create OpenGL context for instance %d", instanceId);
-                secondaryContext->DeInit();
+                secondaryContext->DeInit(false);
                 delete secondaryContext;
+                return false;
             }
         }
 
+        else return false;
+
         instance->start();
+        return true;
     }
 
     u32 loop(int instanceId)
@@ -319,7 +323,10 @@ namespace MelonDSAndroid
         if (!instance)
             return 0;
 
-        MPInterface::Get().Process();
+        {
+            std::shared_lock guard(LocalSession::gate);
+            MPInterface::Get().Process();
+        }
         return instance->runFrame();
     }
 
@@ -512,7 +519,7 @@ namespace MelonDSAndroid
         else if (secondaryGlContexts[instanceId] != nullptr)
         {
             secondaryGlContexts[instanceId]->Release();
-            secondaryGlContexts[instanceId]->DeInit();
+            secondaryGlContexts[instanceId]->DeInit(false);
             delete secondaryGlContexts[instanceId];
             secondaryGlContexts[instanceId] = nullptr;
         }
@@ -530,6 +537,8 @@ namespace MelonDSAndroid
             std::lock_guard<std::mutex> lock(instancesMutex);
             instances[instanceId] = nullptr;
         }
+
+        if (instanceId == 1) LocalSession::enable(false);
 
         // Shared state is only released when the last instance goes away
         if (!hasAnyInstance())

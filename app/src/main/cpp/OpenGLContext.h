@@ -11,7 +11,7 @@ public:
     bool InitContext(long sharedGlContext);
     bool Use();
     void Release();
-    void DeInit();
+    void DeInit(bool terminateDisplay = true);
     [[nodiscard]] EGLContext GetContext() const { return glContext; }
 
 private:
