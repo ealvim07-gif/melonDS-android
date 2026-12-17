@@ -30,7 +30,7 @@ internal class ImportedSram(private val context: Context, private val rom: Uri) 
         check(prefs.edit().putString(key, file?.name).commit())
     }
 
-    fun importCopy(source: Uri, name: String) {
+    private fun identify(): Pair<Int, Int> {
         val resolver = context.contentResolver
         val code = DataInputStream(requireNotNull(resolver.openInputStream(rom))).use {
             it.readFully(ByteArray(12))
@@ -38,6 +38,14 @@ internal class ImportedSram(private val context: Context, private val rom: Uri) 
         }
         val size = SecondaryMelonEmulator.saveSize(code)
         require(size > 0) { "Não foi possível confirmar o tamanho. Use uma ROM .nds descompactada e reconhecida." }
+        return code to size
+    }
+
+    fun previousCopies() = me.magnum.melonds.otherPlayerCopies(directory, identify().second)
+
+    fun importCopy(source: Uri, name: String) {
+        val resolver = context.contentResolver
+        val (code, size) = identify()
         check(directory.isDirectory || directory.mkdirs())
         val save = PlayerSave(File(directory, "${UUID.randomUUID()}.sav"), code, size)
         val data = me.magnum.melonds.VerifiedBackup.open(context, source, name, "Player1.sav", size).use {

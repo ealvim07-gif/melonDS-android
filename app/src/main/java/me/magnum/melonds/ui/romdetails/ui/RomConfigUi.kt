@@ -91,6 +91,7 @@ private fun Content(
             ),
     ) {
         if (!rom.isDsiWareTitle) SaveImportItem(rom)
+        if (!rom.isDsiWareTitle) SecondarySaveItem(rom)
         if (!rom.isDsiWareTitle) {
             val gbaSlotOptions = stringArrayResource(id = R.array.gba_slot_options)
             SingleChoiceItem(

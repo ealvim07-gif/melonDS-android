@@ -6,6 +6,24 @@ import java.io.File
 import java.nio.file.Files
 
 class PlayerSaveTest {
+    @Test fun movedRomNeverReusesOriginalWriter() {
+        val root = Files.createTempDirectory("moved").toFile()
+        try {
+            val old = File(root, "a".repeat(64)).apply { mkdir() }
+            val current = File(root, "b".repeat(64)).apply { mkdir() }
+            val source = File(old, "old.sav").apply { writeBytes(ByteArray(512) { 3 }) }
+            File(old, "partial.sav").writeBytes(ByteArray(511))
+            File(old, "stage.tmp").writeBytes(ByteArray(512))
+            val target = PlayerSave(File(current, "new.sav"), 0, 512)
+            val bytes = otherPlayerCopies(current, 512).single().inputStream().use(target::read)
+            assertTrue(target.install(bytes, false) { true })
+            assertTrue(target.install(ByteArray(512) { 4 }, true) { true })
+            assertEquals(listOf(source), otherPlayerCopies(current, 512))
+            assertArrayEquals(source.readBytes(), target.backups().single().readBytes())
+            assertTrue(target.install(target.backups().single().inputStream().use(target::read), true) { true })
+            assertArrayEquals(ByteArray(512) { 3 }, target.file.readBytes())
+        } finally { root.deleteRecursively() }
+    }
     @Test fun counterAgesAndResets() {
         val meter = FrameSample()
         val v = LongArray(57)

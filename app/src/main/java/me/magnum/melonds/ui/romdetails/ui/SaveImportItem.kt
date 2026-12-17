@@ -47,6 +47,30 @@ internal fun SaveImportItem(rom: Rom) {
         }
     }
 
+    fun recover() {
+        scope.launch {
+            val files = withContext(Dispatchers.IO) { runCatching { store.previousCopies() }.getOrNull() }
+            if (files.isNullOrEmpty()) {
+                notifyUser(if (files == null) "Confira a ROM .nds e as permissões." else "Nenhuma outra cópia interna deste tamanho.")
+                return@launch
+            }
+            val labels = files.map { file ->
+                val date = DateFormat.getDateTimeInstance().format(Date(file.lastModified()))
+                "$date · ${file.length()} bytes · ${file.name.take(8)}"
+            }
+            AlertDialog.Builder(context).setTitle("Outras cópias do P1 por tamanho")
+                .setItems(labels.toTypedArray()) { _, index ->
+                    val file = files[index]
+                    AlertDialog.Builder(context).setTitle("Copiar para ${rom.fileName}?")
+                        .setMessage("${labels[index]}\nPode ser de outro jogo. Confirme apenas se reconhecer o progresso. A origem e as cópias atuais serão preservadas.")
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton("Copiar") { _, _ ->
+                            update { store.importCopy(android.net.Uri.fromFile(file), file.name) }
+                        }.show()
+                }.show()
+        }
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val name = withContext(Dispatchers.IO) {
@@ -92,7 +116,7 @@ internal fun SaveImportItem(rom: Rom) {
             if (!busy) scope.launch {
                 val copies = withContext(Dispatchers.IO) { store.copies() }
                 val active = runCatching { store.active() }.getOrNull()
-                val labels = listOf("Escolher arquivo", "Usar pasta padrão") + copies.mapIndexed { i, file ->
+                val labels = listOf("Escolher arquivo", "Usar pasta padrão", "Recuperar cópia de outra pasta ou ROM renomeada") + copies.mapIndexed { i, file ->
                     val date = DateFormat.getDateTimeInstance().format(Date(file.lastModified()))
                     (if (file == active) "✓ " else "") + "Cópia ${i + 1} · $date"
                 }
@@ -101,7 +125,8 @@ internal fun SaveImportItem(rom: Rom) {
                         when (index) {
                             0 -> picker.launch(arrayOf("*/*"))
                             1 -> update { store.select(null) }
-                            else -> update { store.select(copies[index - 2]) }
+                            2 -> recover()
+                            else -> update { store.select(copies[index - 3]) }
                         }
                     }.show()
             }

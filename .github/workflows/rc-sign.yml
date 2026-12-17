@@ -2,7 +2,7 @@ name: RC - Validate release and optionally sign
 on:
   push:
     branches: [rc/1.0]
-    paths: ['.github/workflows/rc-sign.yml']
+    paths: ['.github/workflows/rc-sign.yml', 'app/**', 'melonDS-android-lib']
   workflow_dispatch:
     inputs:
       sign:

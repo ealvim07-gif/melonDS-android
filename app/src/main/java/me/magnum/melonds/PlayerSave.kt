@@ -68,3 +68,14 @@ internal fun matchingSave(expected: String, names: List<String>): String? {
     if (matches.size > 1) throw me.magnum.melonds.impl.emulator.SramLoadException("Vários saves com o mesmo nome. Selecione o arquivo nos detalhes do jogo.")
     return matches.singleOrNull()
 }
+
+// A path change is not proof of ROM identity. Only offer candidates for explicit copying.
+internal fun otherPlayerCopies(current: File, size: Int): List<File> {
+    require(size in 512..67108864)
+    val key = Regex("[a-f0-9]{64}")
+    return current.parentFile?.listFiles().orEmpty().asSequence()
+        .filter { it != current && it.isDirectory && key.matches(it.name) }
+        .flatMap { it.listFiles().orEmpty().asSequence() }
+        .filter { it.isFile && it.extension == "sav" && it.length() == size.toLong() }
+        .sortedByDescending { it.lastModified() }.toList()
+}
