@@ -23,7 +23,13 @@ object LocalPlayers {
     var skip = -1
         private set
 
-    @Synchronized fun configure(value: Int, frames: Int) {
+    @Synchronized fun configure(context: Context, value: Int, frames: Int) {
+        require(value in 0..3 && frames in -1..3)
+        prefs(context).edit().putInt("profile",value).putInt("skip",frames).apply()
+        applyProfile(value,frames)
+    }
+
+    private fun applyProfile(value: Int, frames: Int) {
         if (measuring != null) mixed = true
         profile = value
         skip = frames
@@ -72,7 +78,16 @@ object LocalPlayers {
         SecondaryMelonEmulator.speedPreset(id,factor)
     }
 
-    fun restoreSpeeds(context: Context) {
+    private var primaryGroup = ""
+    private var peerGroup = ""
+    // Only used locally to avoid ranking unrelated ROMs against one another.
+    @Synchronized fun restoreSpeeds(context: Context, rom: Uri? = null) {
+        primaryGroup = MessageDigest.getInstance("SHA-256").digest((rom?.toString() ?: "firmware").toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        peerGroup = ""
+        val saved = prefs(context)
+        applyProfile(saved.getInt("profile",0).coerceIn(0,3), saved.getInt("skip",-1).coerceIn(-1,3))
+        speedFallback.value = false
         for (id in 0..1) SecondaryMelonEmulator.speedPreset(id,speedFactor(context,id))
     }
 
@@ -115,12 +130,16 @@ object LocalPlayers {
             val v = SecondaryMelonEmulator.counters(id)
             val renderer = listOf("Software","OpenGL","Compute").getOrNull(v[9].toInt()) ?: "?"
             fun flag(i: Int) = when(v[i]) { 1L -> "sim"; 0L -> "não"; else -> "?" }
-            "P${id+1} · $renderer · JIT ${flag(8)} · memória rápida ${flag(27)}"
+            val m = meters[id]
+            val liveSpeed = if (!paused && m.fresh && v[7] > 0 && v[0]-v[7] in 0L..1500000000L)
+                "%.1f FPS · %.1f%% · %.2f×".format(m.fps, m.speed*100, m.speed) else "sem amostra recente"
+            "P${id+1} · $liveSpeed\n$renderer · JIT ${flag(8)} · memória rápida ${flag(27)}"
         }
         val status = if (measuring != null) "Medindo · ${(android.os.SystemClock.elapsedRealtime()-started)/1000} s" else profileName()
         val runs = previous(context)
         val recent = (0 until runs.length()).map { runs.getJSONObject(it) }
-        val key = recent.firstOrNull()?.getString("group")
+        val prefix = "v2/$primaryGroup/${if (active) peerGroup else ""}/${if (second) 2 else 1}/"
+        val key = recent.firstOrNull { it.getString("group").startsWith(prefix) }?.getString("group")
         val best = recent.filter { it.getBoolean("valid") && it.getString("group")==key }.maxByOrNull { it.getDouble("score") }
         val ranking = best?.let { "Maior velocidade do grupo · " + it.getString("label") }
             ?: "Sem medição comparável. Mantenha a mesma cena durante o teste."
@@ -132,6 +151,7 @@ object LocalPlayers {
     }
 
     @Synchronized fun measure(context: Context) {
+        if (measuring != null || pending != null) return
         pending = context.applicationContext
         if (!paused) beginMeasurement()
     }
@@ -155,7 +175,6 @@ object LocalPlayers {
     private fun finishMeasurement(interrupted: Boolean) {
         val context = measuring ?: return
         measuring = null
-        SecondaryMelonEmulator.benchmark(false)
         result += " interrupted=$interrupted end " + deviceSample(context)
         val speeds = mutableListOf<Double>()
         baseline.forEachIndexed { id, before ->
@@ -164,13 +183,15 @@ object LocalPlayers {
             val end = SecondaryMelonEmulator.counters(id)
             mixed = mixed || changed(id,end)
             result += "\nP${id+1} " + summary.update(end)
+            if (!summary.fresh || end[0]-before[0] !in 29000000000L..33000000000L) mixed = true
             speeds.add(summary.speed * 100)
         }
+        SecondaryMelonEmulator.benchmark(false)
         val valid = !interrupted && !mixed && baseline.size == (if (active) 2 else 1)
         val label = "$buildLabel · $startLabel · " + speeds.mapIndexed { i, speed ->
             "P${i+1} %.1f%%".format(speed)
         }.joinToString(" · ") + if (valid) "" else " (parcial)"
-        val group = "$startPlayer/" + baseline.joinToString("/") { v -> tracked.joinToString(",") { v[it].toString() } }
+        val group = "v2/$primaryGroup/${if (active) peerGroup else ""}/$startPlayer/" + baseline.joinToString("/") { v -> tracked.joinToString(",") { v[it].toString() } }
         val runs = org.json.JSONArray()
         runs.put(org.json.JSONObject().put("label",label).put("valid",valid).put("group",group)
             .put("score",speeds.minOrNull() ?: 0.0).put("report",result))
@@ -183,7 +204,16 @@ object LocalPlayers {
         record("benchmark ended interrupted=$interrupted")
     }
 
-    @Synchronized fun sample(): Float {
+    // Debug.getPss can block on Android. Never hold the input/presentation
+    // monitor while sampling process memory.
+    fun sample(): Float {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val readMemory = synchronized(this) { now-memoryAt >= 5000 }
+        val pss = if (readMemory) android.os.Debug.getPss() else null
+        return sampleCounters(pss)
+    }
+
+    @Synchronized private fun sampleCounters(pss: Long?): Float {
         if (active && SecondaryMelonEmulator.wasStopped()) {
             record("P2 stopped by core")
             close()
@@ -192,19 +222,22 @@ object LocalPlayers {
             val data = SecondaryMelonEmulator.counters(id)
             if (id == 0) speedFallback.value = data[54] != 0L
             if (measuring != null && changed(id,data)) mixed = true
-            return meters[id].update(data)
+            val line = meters[id].update(data)
+            if (measuring != null && !meters[id].fresh) mixed = true
+            return line
         }
         val p1 = read(0)
         val p2 = if (active) read(1) else "off"
         val now = android.os.SystemClock.elapsedRealtime()
         if (measuring != null && now-started >= 30000) finishMeasurement(false)
-        if (now-memoryAt >= 5000) {
-            memory = android.os.Debug.getPss()
+        if (pss != null) {
+            memory = pss
             memoryAt = now
         }
         record("paused=$paused selected=${if (second) 2 else 1} pssKiB=$memory pssAgeMs=${now-memoryAt} P1 $p1 P2 $p2 " +
             SecondaryMelonEmulator.radioStats().trim().replace('\n', ' '))
-        return if (paused) 0f else meters[if (second) 1 else 0].fps
+        val current = meters[if (second) 1 else 0]
+        return if (paused || !current.fresh) 0f else current.fps
     }
 
     @Synchronized fun diagnostics(context: Context): String {
@@ -213,7 +246,7 @@ object LocalPlayers {
         val now = android.os.SystemClock.elapsedRealtime()
         return "$reports\nAndroid ${android.os.Build.VERSION.SDK_INT} ${android.os.Build.MODEL} profile=$profile skip=$skip\n" +
             "epochMs; ageMs=last frame age; presentFPS=new textures only; JIT -1 pending 0 off 1 on; SRAM 0 unloaded 1 new 2 loaded\n" +
-            "cpuMs=emulator thread only; semaphoreMs and mutexMs=platform waits on that thread during benchmark, may overlap wireless; wirelessMs and paceMs included in waitMs; rasterSubmit within LCD; gpuIntervalMs=GL elapsed incl. idle, not GPU utilization\n$result\n" +
+            "cpuMs=emulator thread only; semaphoreMs and mutexMs=platform waits on that thread during benchmark, may overlap wireless; wirelessMs and paceMs included in waitMs; rasterSubmit within LCD; runFrameP95ms=upper bucket of runFrame wall time only during benchmark, excluding limiter and pacing. gpuIntervalMs=GL elapsed incl. idle, not GPU utilization\n$result\n" +
             SecondaryMelonEmulator.radioStats() + history.joinToString("\n") { (t, line) -> "sampleAgeMs=${now-t} $line" }
     }
 
@@ -270,7 +303,10 @@ object LocalPlayers {
             else -> error("Unsupported save source")
         }
         val ok = save.install(data, confirmed) { boot(uri, save.file) }
-        if (ok) currentCode = save.code
+        if (ok) {
+            currentCode = save.code
+            peerGroup = save.file.nameWithoutExtension
+        }
         record("SRAM source=$mode boot=$ok")
         return ok
     }

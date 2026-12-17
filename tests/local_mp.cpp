@@ -19,6 +19,16 @@ using namespace melonDS;
 using namespace std::chrono_literals;
 
 static void checkTransitions() {
+    SessionMeter::WorkHistogram h;
+    assert(h.p95()==0);
+    for(int i=0;i<19;i++) h.add(16000001);
+    h.add(101000000);
+    assert(h.p95()==17);
+    h.add(150000000);
+    assert(h.p95()==101);
+    h.clear();
+    h.add(1000000);
+    assert(h.p95()==1);
     LocalSession::radio[0]=true; // Primary radio was active before P2 joined.
     std::atomic_bool done=false;
     std::thread frames([&] {

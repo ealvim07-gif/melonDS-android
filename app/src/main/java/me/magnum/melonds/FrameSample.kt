@@ -10,7 +10,9 @@ internal class FrameSample {
     var speed = 0.0
         private set
 
-    fun clear() { previous = null; fps = 0f; speed = 0.0 }
+    var fresh = false
+        private set
+    fun clear() { fresh = false; previous = null; fps = 0f; speed = 0.0 }
 
     fun update(v: LongArray): String {
         val old = previous
@@ -21,7 +23,8 @@ internal class FrameSample {
         val status = "ageMs=$age renderer=$renderer JIT=${v[8]} requested=$requested paired=${v[19]} " +
             "sram=${v[10]} writes=${v[11]} writeErrors=${v[12]} eglErrors=${v[13]} jniErrors=${v[14]} " +
             "tx=${v[20]} rx=${v[21]} txRejected=${v[15]} timeouts=${v[16]} ackTx=${v[17]}"
-        if (old == null || v[0] <= old[0] || v[1] < old[1]) {
+        fresh = false
+        if (old == null || v[0] <= old[0] || v[1] < old[1] || v[3] < old[3]) {
             fps = 0f
             speed = 0.0
             return "baseline $status"
@@ -30,6 +33,7 @@ internal class FrameSample {
         fun delta(i: Int) = (v[i] - old[i]).coerceAtLeast(0)
         fps = (delta(1) / seconds).toFloat()
         speed = delta(3) / seconds / 33513982.0
+        fresh = age in 0L..1500L && delta(1)>0 && delta(3)>0
         val count = delta(29)
         val detail = if (count == 0L) "" else {
             val names = listOf("arm9","arm7","dma","timers","geometry","other","lcd","spu","wifi","rasterSubmit","ra","saveCheck","rewindCheck","prepare")
@@ -40,7 +44,12 @@ internal class FrameSample {
             }
         }
         val gpu = if (delta(45) > 0) (delta(44)/1e6/delta(45)).toString() else "NA"
-        val work = " omitted=${delta(22)} wirelessMs=${delta(23)/1e6} paceMs=${delta(24)/1e6}" +
+        val p95 = when (val value = v.getOrNull(56)) {
+            null, 0L -> "NA"
+            101L -> ">100"
+            else -> "<=$value"
+        }
+        val work = " fresh=$fresh runFrameP95ms=$p95 txDelta=${delta(20)} rxDelta=${delta(21)} timeoutDelta=${delta(16)} rejectedDelta=${delta(15)} omitted=${delta(22)} wirelessMs=${delta(23)/1e6} paceMs=${delta(24)/1e6}" +
             " compiled=${delta(25)} invalidated=${delta(26)} fastMem=${v[27]} block=${v[28]}"
         return String.format(Locale.ROOT,
             "dt=%.3fs emuFPS=%.2f presentFPS=%.2f speed=%.1f%% actual=%.3fx cpuMs=%.2f renderSubmitMs=%.2f waitMs=%.2f ",

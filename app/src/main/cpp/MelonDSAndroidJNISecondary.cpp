@@ -431,6 +431,7 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_speedPreset(JNIEnv*, jobject, jint
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_SecondaryMelonEmulator_benchmark(JNIEnv*, jobject, jboolean start)
 {
+    for (auto& p : SessionMeter::player) p.work.clear();
     SessionMeter::benchmarkUntil = start ? SessionMeter::ns()+30000000000LL : 0;
 }
 
@@ -451,7 +452,7 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_counters(JNIEnv* env, jobject, jin
         p.parts[0].load(), p.parts[1].load(), p.parts[2].load(), p.parts[3].load(), p.parts[4].load(), p.parts[5].load(), p.parts[6].load(), p.parts[7].load(), p.parts[8].load(), p.parts[9].load(), p.parts[10].load(), p.parts[11].load(), p.parts[12].load(), p.parts[13].load(),
         p.gpuNs.load(), p.gpuSamples.load(), p.repeats.load(),
         p.semaphoreNs.load(), p.mutexNs.load(), p.hidden.load(), p.threaded.load(),
-        p.uploads.load(), p.rewindDraws.load(), LocalSession::target(id), LocalSession::fastForward.load() && SessionMeter::paired.load() && SessionMeter::guarded.load(), SessionMeter::factor[id].load()
+        p.uploads.load(), p.rewindDraws.load(), LocalSession::target(id), LocalSession::fastForward.load() && SessionMeter::paired.load() && SessionMeter::guarded.load(), SessionMeter::factor[id].load(), p.work.p95()
     };
     auto count = sizeof(values)/sizeof(values[0]);
     auto result = env->NewLongArray(count);

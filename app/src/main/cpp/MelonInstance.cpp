@@ -403,16 +403,17 @@ u32 MelonInstance::runFrame()
     if (needsRewindCapture) ++meter.rewindDraws;
     meter.threaded = currentRenderer == Renderer::Software &&
         static_cast<SoftRenderer&>(nds->GPU.GetRenderer3D()).IsThreaded();
-    const bool sample = before < SessionMeter::benchmarkUntil.load() && frame % 29 == 0;
+    const bool benchmarking = before < SessionMeter::benchmarkUntil.load();
+    const bool sample = benchmarking && frame % 29 == 0;
     NDS::FrameProbe probe{};
     const bool trace = before < SessionMeter::benchmarkUntil.load() && ATrace_isEnabled();
     if (trace) ATrace_beginSection(instanceId ? "P2 RunFrame" : "P1 RunFrame");
     // Offset GPU samples from instrumented CPU frames. Retire the previous query
     // only on a later sample, so a slow GPU never stalls the emulation thread.
-    const bool timed = before < SessionMeter::benchmarkUntil.load() && frame % 29 == 13
+    const bool timed = benchmarking && frame % 29 == 13
         && (draw || isRendererAccelerated) && gpuTimer.begin(meter);
     if (sample) nds->Probe = &probe;
-    SessionMeter::measuring = before < SessionMeter::benchmarkUntil.load() ? &meter : nullptr;
+    SessionMeter::measuring = benchmarking ? &meter : nullptr;
     u32 nLines = nds->RunFrame();
     SessionMeter::measuring = nullptr;
     nds->Probe = nullptr;
@@ -496,7 +497,9 @@ u32 MelonInstance::runFrame()
         meter.invalidations = nds->JitInvalidations;
     }
 #endif
-    uploads.observe(SessionMeter::ns() - renderStart);
+    const auto work = SessionMeter::ns() - renderStart;
+    uploads.observe(work);
+    if (benchmarking) meter.work.add(work);
     meter.cpu += SessionMeter::ns(CLOCK_THREAD_CPUTIME_ID) - cpuStart;
     meter.last = SessionMeter::ns();
     ++meter.frames;

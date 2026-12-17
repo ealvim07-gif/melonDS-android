@@ -134,7 +134,7 @@ class AndroidEmulatorManager(
             } else {
                 messageQueue.start()
                 MelonEmulator.setupCheats(cheats.toTypedArray())
-                LocalPlayers.restoreSpeeds(context)
+                LocalPlayers.restoreSpeeds(context, rom.uri)
                 MelonEmulator.startEmulation(LocalPlayers.pinned(context))
 
                 RomLaunchResult.LaunchSuccessful(loadResult != MelonEmulator.LoadResult.SUCCESS_GBA_FAILED)

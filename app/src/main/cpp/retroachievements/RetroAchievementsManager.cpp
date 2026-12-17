@@ -99,6 +99,7 @@ std::string RetroAchievementsManager::GetRichPresenceStatus()
 
 std::vector<RARuntimeAchievement> RetroAchievementsManager::GetRuntimeAchievements()
 {
+    std::unique_lock lock(runtimeLock);
     std::vector<RARuntimeAchievement> achievements(loadedAchievements.size());
     int index = 0;
     for (const auto &item: loadedAchievements)
@@ -162,6 +163,7 @@ void RetroAchievementsManager::Reset()
 void RetroAchievementsManager::FrameUpdate()
 {
     std::unique_lock lock(runtimeLock);
+    if (loadedAchievements.empty() && loadedLeaderboards.empty() && !isRichPresenceEnabled) return;
     std::unique_lock instanceLock(activeInstanceLock);
 
     activeInstance = this;

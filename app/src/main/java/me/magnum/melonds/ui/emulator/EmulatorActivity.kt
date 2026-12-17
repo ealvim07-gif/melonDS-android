@@ -1120,6 +1120,12 @@ class EmulatorActivity : AppCompatActivity() {
     private fun refreshTools() {
         binding.quickPlayer.isVisible = LocalPlayers.active
         binding.quickPlayer.text = if (LocalPlayers.second) "P1" else "P2"
+        binding.quickSpeed.contentDescription = when {
+            !frontendInputHandler.fastForwardEnabled -> "Avanço rápido desligado"
+            LocalPlayers.speedFallback.value -> "Proteção wireless, alvo temporário de 60 FPS"
+            LocalPlayers.pinned(applicationContext) -> "Avanço rápido fixo. Segure para configurar"
+            else -> "Avanço rápido ligado"
+        }
         binding.quickSpeed.setColorFilter(when {
             !frontendInputHandler.fastForwardEnabled -> -1
             LocalPlayers.speedFallback.value -> 0xffffaf46.toInt()
@@ -1199,12 +1205,12 @@ class EmulatorActivity : AppCompatActivity() {
             .setTitle("${LocalPlayers.profileName()} · Frameskip ${if (LocalPlayers.skip < 0) "auto" else LocalPlayers.skip.toString()}")
             .setItems(choices) { _, index ->
                 when (index) {
-                    0 -> LocalPlayers.configure(0, -1)
-                    1 -> LocalPlayers.configure(1, -1)
-                    2 -> LocalPlayers.configure(2, -1)
-                    8 -> LocalPlayers.configure(3, -1)
+                    0 -> LocalPlayers.configure(applicationContext, 0, -1)
+                    1 -> LocalPlayers.configure(applicationContext, 1, -1)
+                    2 -> LocalPlayers.configure(applicationContext, 2, -1)
+                    8 -> LocalPlayers.configure(applicationContext, 3, -1)
                     9 -> LocalPlayers.measure(applicationContext)
-                    else -> LocalPlayers.configure(LocalPlayers.profile, index - 4)
+                    else -> LocalPlayers.configure(applicationContext, LocalPlayers.profile, index - 4)
                 }
             }
             .setOnDismissListener { finishPlayerPicker() }

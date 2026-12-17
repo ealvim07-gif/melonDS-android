@@ -6,6 +6,28 @@ import java.io.File
 import java.nio.file.Files
 
 class PlayerSaveTest {
+    @Test fun counterAgesAndResets() {
+        val meter = FrameSample()
+        val v = LongArray(57)
+        meter.update(v.copyOf())
+        v[7]=1000000000L
+        v[0]=v[7]
+        v[1]=60
+        v[3]=33513982
+        v[56]=17
+        assertTrue(meter.update(v.copyOf()).contains("runFrameP95ms=<=17"))
+        assertTrue(meter.fresh)
+        v[0]+=2000000000L
+        v[1]++
+        v[3]++
+        meter.update(v.copyOf())
+        assertFalse(meter.fresh)
+        v[0]++
+        v[3]=1
+        assertTrue(meter.update(v).startsWith("baseline"))
+        assertEquals(0.0,meter.speed,0.0)
+    }
+
     @Test fun portableBackups() {
         val data = mapOf("Player1.sav" to byteArrayOf(1,2), "Player2.sav" to byteArrayOf(3,4), "GBA.sav" to byteArrayOf(5,6))
         val output = java.io.ByteArrayOutputStream()
