@@ -538,26 +538,10 @@ Java_me_magnum_melonds_MelonEmulator_takeScreenshot(JNIEnv* env, jobject thiz)
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_setFastForwardEnabled(JNIEnv* env, jobject thiz, jboolean enabled)
 {
-    LocalSession::fastForward = enabled;
     isFastForwardEnabled = enabled;
-    if (enabled) {
-        SessionMeter::requested = static_cast<int>(60 * fastForwardSpeedMultiplier);
-    } else {
-        SessionMeter::requested = 60;
-    }
-
-    if (performanceHintSession != nullptr) {
-        if (enabled) {
-            if (fastForwardSpeedMultiplier > 0) {
-                auto frameDurationNs = static_cast<int64_t>(FRAME_DURATION_60FPS_NS / fastForwardSpeedMultiplier);
-                performanceHintSession->updateTargetWorkDuration(frameDurationNs);
-            } else {
-                performanceHintSession->updateTargetWorkDuration(FRAME_DURATION_1000FPS_NS);
-            }
-        } else {
-            performanceHintSession->updateTargetWorkDuration(FRAME_DURATION_60FPS_NS);
-        }
-    }
+    SessionMeter::requested = enabled ? static_cast<int>(60 * fastForwardSpeedMultiplier) : 60;
+    if (enabled) SessionMeter::rearm();
+    LocalSession::fastForward = enabled;
 }
 
 JNIEXPORT void JNICALL
@@ -578,18 +562,8 @@ Java_me_magnum_melonds_MelonEmulator_updateEmulatorConfiguration(JNIEnv* env, jo
 
     MelonDSAndroid::updateEmulatorConfiguration(std::make_unique<MelonDSAndroid::EmulatorConfiguration>(std::move(newConfiguration)));
 
-    if (isFastForwardEnabled) {
+    if (isFastForwardEnabled)
         SessionMeter::requested = static_cast<int>(60 * fastForwardSpeedMultiplier);
-
-        if (performanceHintSession != nullptr) {
-            if (fastForwardSpeedMultiplier > 0) {
-                auto frameDurationNs = static_cast<int64_t>(FRAME_DURATION_60FPS_NS / fastForwardSpeedMultiplier);
-                performanceHintSession->updateTargetWorkDuration(frameDurationNs);
-            } else {
-                performanceHintSession->updateTargetWorkDuration(FRAME_DURATION_1000FPS_NS);
-            }
-        }
-    }
 }
 }
 
@@ -637,6 +611,7 @@ void* emulate(void*)
     double lastTick = startTick;
     double lastMeasureFpsTick = startTick;
     double frameLimitError = 0.0;
+    int lastTarget = 60;
 
     MelonDSAndroid::start();
 
@@ -681,6 +656,12 @@ void* emulate(void*)
 
         // All times are in ms
         const int target = LocalSession::target(0);
+        if (target != lastTarget) {
+            frameLimitError = 0;
+            lastTarget = target;
+            if (performanceHintSession)
+                performanceHintSession->updateTargetWorkDuration(target > 0 ? 1000000000LL/target : FRAME_DURATION_1000FPS_NS);
+        }
         double frameTimeStep = (double) nLines / (std::max(1,target) * 263.0) * 1000.0;
         if (frameTimeStep < 1)
             frameTimeStep = 1;

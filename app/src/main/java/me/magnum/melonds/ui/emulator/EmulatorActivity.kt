@@ -297,8 +297,20 @@ class EmulatorActivity : AppCompatActivity() {
         binding.quickSettings.setOnClickListener { quickSettings() }
         binding.quickSpeed.setOnClickListener {
             frontendInputHandler.onFastForwardPressed()
-            if (frontendInputHandler.fastForwardEnabled && LocalPlayers.paired())
-                Toast.makeText(this, "Rádios conectados · limite de 60 FPS", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this,LocalPlayers.speedMessage(),Toast.LENGTH_SHORT).show()
+        }
+        binding.quickSpeed.setOnLongClickListener {
+            chooseSpeed(if (LocalPlayers.second) 1 else 0)
+            true
+        }
+        lifecycleScope.launch {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                LocalPlayers.speedFallback.collectLatest { limited ->
+                    if (limited) Toast.makeText(this@EmulatorActivity,
+                        "Espera wireless repetida · voltamos a 60 FPS. Desligue e religue ⏩ para tentar de novo.",
+                        Toast.LENGTH_LONG).show()
+                }
+            }
         }
         binding.quickPlayer.setOnClickListener {
             if (LocalPlayers.active) {
@@ -567,7 +579,10 @@ class EmulatorActivity : AppCompatActivity() {
             lifecycle.repeatOnLifecycle(Lifecycle.State.CREATED) {
                 viewModel.emulatorState.collectLatest {
                     binding.quickTools.isVisible = it.isRunning()
-                    if (it.isRunning()) refreshTools()
+                    if (it.isRunning()) {
+                        LocalPlayers.restoreSpeeds(applicationContext)
+                        refreshTools()
+                    }
                     when (it) {
                         is EmulatorState.Uninitialized -> {
                             binding.viewLayoutControls.isInvisible = true
@@ -1039,10 +1054,37 @@ class EmulatorActivity : AppCompatActivity() {
         binding.quickSpeed.setColorFilter(if (frontendInputHandler.fastForwardEnabled) 0xff52ebbf.toInt() else -1)
     }
 
+    private fun speedLabel(id: Int): String {
+        val value = LocalPlayers.speedFactor(applicationContext,id)
+        return if (value == 0) "Geral" else "$value×"
+    }
+
+    private fun chooseSpeed(id: Int) {
+        val factors = intArrayOf(2,8,16,0)
+        val labels = arrayOf("2×  ·  120 FPS", "8×  ·  480 FPS", "16×  ·  960 FPS", "Usar configuração geral")
+        AlertDialog.Builder(this)
+            .setTitle("Avanço rápido · P${id+1}")
+            .setSingleChoiceItems(labels, factors.indexOf(LocalPlayers.speedFactor(applicationContext,id))) { dialog, index ->
+                LocalPlayers.setSpeedFactor(applicationContext,id,factors[index])
+                dialog.dismiss()
+                refreshTools()
+                Toast.makeText(this,"P${id+1} · ${speedLabel(id)} · toque em ⏩ para alternar",Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancelar",null).show()
+    }
+
+    private fun speedOptions() {
+        val items = arrayOf("Player 1     ${speedLabel(0)}", "Player 2     ${speedLabel(1)}")
+        AlertDialog.Builder(this)
+            .setTitle("Avanço rápido por jogador\nCom rádio pareado, ambos seguem o jogador visível.")
+            .setItems(items) { _, id -> chooseSpeed(id) }
+            .setPositiveButton("Fechar", null).show()
+    }
+
     private fun quickSettings() {
         if (!viewModel.emulatorState.value.isRunning() || activeOverlays.hasActiveOverlays()) return
         val items = arrayOf("Perfis de desempenho e frameskip", "Configurações · JIT, renderizador e avanço rápido",
-            "Medir por 30 segundos", "Resultados e configuração ativa", "Exportar diagnóstico TXT", "Menu circular do jogo")
+            "Medir por 30 segundos", "Resultados e configuração ativa", "Exportar diagnóstico TXT", "Menu circular do jogo", "Avanço rápido · P1 ${speedLabel(0)} / P2 ${speedLabel(1)}")
         AlertDialog.Builder(this).setTitle("Emulador · " + LocalPlayers.profileName())
             .setItems(items) { _, index ->
                 when (index) {
@@ -1058,6 +1100,7 @@ class EmulatorActivity : AppCompatActivity() {
                     }
                     3 -> AlertDialog.Builder(this).setTitle("Desempenho")
                         .setMessage(LocalPlayers.summary(applicationContext)).setPositiveButton("Fechar", null).show()
+                    6 -> speedOptions()
                     5 -> viewModel.pauseEmulator(true)
                     4 -> {
                         activeOverlays.addActiveOverlay(EmulatorOverlay.PLAYER_PICKER)

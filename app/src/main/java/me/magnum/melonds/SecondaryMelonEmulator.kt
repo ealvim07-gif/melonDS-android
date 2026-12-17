@@ -30,6 +30,7 @@ object SecondaryMelonEmulator {
     private external fun bootFirmwareInternal(): Int
 
     external fun counters(id: Int): LongArray
+    external fun speedPreset(id: Int, factor: Int)
     external fun benchmark(start: Boolean)
     external fun performance(profile: Int, skip: Int)
     external fun saveSize(code: Int): Int

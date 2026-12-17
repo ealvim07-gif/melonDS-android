@@ -12,11 +12,26 @@ inline std::shared_mutex gate;
 inline std::atomic_bool showSecond{false}, fastForward{false}, secondaryStopped{false};
 inline std::atomic<unsigned> sent[2]{}, received[2]{};
 inline bool radio[2]{};
-// Nonpositive means unlimited. Hidden players and paired radios run normally.
+// Zero inherits the legacy general preference. Separate presets survive player switches.
+inline bool setFactor(int id, int factor) {
+    if (id < 0 || id > 1 || (factor != 0 && factor != 2 && factor != 8 && factor != 16))
+        return false;
+    SessionMeter::factor[id] = factor;
+    return true;
+}
+inline int request(int id) {
+    if (!fastForward.load()) return 60;
+    const int selected = showSecond.load() ? 1 : 0;
+    if (id != selected && !SessionMeter::paired.load()) return 60;
+    const int factor = SessionMeter::factor[selected].load();
+    return factor ? factor*60 : SessionMeter::requested.load();
+}
 inline int target(int id) {
-    if (!fastForward.load() || SessionMeter::paired.load() || showSecond.load() != (id == 1))
-        return 60;
-    return SessionMeter::requested.load();
+    const int fps = request(id);
+    if (!SessionMeter::paired.load()) return fps;
+    if (SessionMeter::guarded.load()) return 60;
+    // Never run an unbounded radio pair. Keep individual unlimited mode.
+    return fps <= 0 ? 120 : fps;
 }
 inline void enable(bool local) {
     using namespace melonDS;

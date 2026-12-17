@@ -54,11 +54,33 @@ int main() {
             LocalSession::showSecond=id==1;
             assert(LocalSession::target(id)==target && LocalSession::target(1-id)==60);
             SessionMeter::pair(true);
+            const int coordinated = target > 0 ? target : 120;
+            assert(LocalSession::target(0)==coordinated && LocalSession::target(1)==coordinated);
+            SessionMeter::pair(false);
+        }
+    }
+    assert(!LocalSession::setFactor(2,2) && !LocalSession::setFactor(0,17));
+    for (int first:{2,8,16}) for (int second:{2,8,16}) {
+        assert(LocalSession::setFactor(0,first) && LocalSession::setFactor(1,second));
+        for (int selected:{0,1}) {
+            LocalSession::showSecond=selected;
+            const int rate=(selected ? second : first)*60;
+            assert(LocalSession::target(selected)==rate && LocalSession::target(1-selected)==60);
+            SessionMeter::pair(true);
+            assert(LocalSession::target(0)==rate && LocalSession::target(1)==rate);
+            SessionMeter::checkHealth(0);
+            for (int i=0;i<3;++i) {
+                ++SessionMeter::player[0].timeouts;
+                SessionMeter::checkHealth(0);
+            }
             assert(LocalSession::target(0)==60 && LocalSession::target(1)==60);
+            SessionMeter::rearm();
+            assert(LocalSession::target(0)==rate && LocalSession::target(1)==rate);
             SessionMeter::pair(false);
         }
     }
     LocalSession::fastForward=false;
+    assert(LocalSession::target(0)==60 && LocalSession::target(1)==60);
     assert(LocalSession::target(1)==60);
     for (bool disconnect : {false,true}) {
         SessionMeter::pair(true);

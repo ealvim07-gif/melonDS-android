@@ -54,6 +54,28 @@ object LocalPlayers {
 
     fun profileName() = listOf("Equilibrado", "Máximo", "Multiplayer", "Economia")[profile]
 
+    val speedFallback = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    fun speedFactor(context: Context, id: Int) = prefs(context).getInt("factor$id",0)
+
+    @Synchronized fun setSpeedFactor(context: Context, id: Int, factor: Int) {
+        require(id in 0..1 && factor in listOf(0,2,8,16))
+        if (measuring != null) mixed = true
+        prefs(context).edit().putInt("factor$id",factor).apply()
+        SecondaryMelonEmulator.speedPreset(id,factor)
+    }
+
+    fun restoreSpeeds(context: Context) {
+        for (id in 0..1) SecondaryMelonEmulator.speedPreset(id,speedFactor(context,id))
+    }
+
+    fun speedMessage(): String {
+        val v = SecondaryMelonEmulator.counters(if (second) 1 else 0)
+        val speed = if (v[53] <= 0L) "ilimitado" else "${v[53]/60.0}×"
+        val who = if (v[19] == 1L) "P1 + P2" else if (second) "P2" else "P1"
+        return "$who · alvo $speed"
+    }
+
     fun paired() = active && SecondaryMelonEmulator.counters(0)[19] != 0L
 
     private fun revisions(context: Context) = runCatching {
@@ -77,7 +99,7 @@ object LocalPlayers {
     private var startPlayer = 1
     private var startLabel = ""
     private var buildLabel = ""
-    private val tracked = listOf(8, 9, 18, 19, 27, 50)
+    private val tracked = listOf(8, 9, 18, 19, 27, 50, 53, 54)
     private fun changed(id: Int, data: LongArray) =
         baseline.getOrNull(id)?.let { start -> tracked.any { start[it] != data[it] } } ?: true
 
@@ -98,7 +120,7 @@ object LocalPlayers {
         val info = revisions(context)
         val mode = info.substringAfter("mode=arm64-","local").substringBefore(" ")
         val run = info.substringAfter("run=","?").substringBefore(" ")
-        return "$mode · build $run\n$status · frameskip ${if (skip < 0) "auto" else skip.toString()}\n$live\n\n$ranking\n\nRecentes · mais nova primeiro\n" +
+        return "${speedMessage()}\n$mode · build $run\n$status · frameskip ${if (skip < 0) "auto" else skip.toString()}\n$live\n\n$ranking\n\nRecentes · mais nova primeiro\n" +
             recent.joinToString("\n") { it.getString("label") }
     }
 
@@ -161,6 +183,7 @@ object LocalPlayers {
         }
         fun read(id: Int): String {
             val data = SecondaryMelonEmulator.counters(id)
+            if (id == 0) speedFallback.value = data[54] != 0L
             if (measuring != null && changed(id,data)) mixed = true
             return meters[id].update(data)
         }

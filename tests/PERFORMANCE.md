@@ -69,7 +69,7 @@ dentro de lcd. wirelessMs e paceMs já entram em waitMs. gpuIntervalMs é um
 intervalo GLES que pode incluir ociosidade, com NA sem resultado válido.
 batteryC é a temperatura da bateria. thermalStatus é o nível térmico do sistema.
 As seções P1 RunFrame e P2 RunFrame podem ser capturadas no Perfetto durante a
-medição. Com os dois rádios ativos, o alvo continua em 60 mesmo com pedido de FF.
+medição. Sem avanço rápido, o alvo é 60 FPS em cada DS.
 
 ## Benchmarks no telefone a partir da engrenagem
 
@@ -90,9 +90,23 @@ quadros em segundo plano e published conta novas entregas à fila. Omitir
 a composição não elimina a rasterização 3D. cpuMHz reflete apenas leituras
 permitidas pelo Android no início e fim da medição. O perfil Máximo limita
 a apresentação automática em avanço rápido a 30 por segundo, mantendo
-a CPU emulada livre para buscar a velocidade solicitada fora do pareamento.
+a CPU emulada livre para buscar a velocidade solicitada.
 
 Para comparar janelas e sprites no teste de host, execute
 `OBJ_BENCH=1 python3 tests/compare-host.py /caminho/antes/dual /caminho/depois/dual`
 compilando o mesmo teste em diretórios limpos com cada revisão do núcleo.
 O teste de sprites usa como referência a saída do núcleo 0bbd8a63.
+
+## Avanço rápido por jogador
+
+Segure ⏩ para configurar o jogador visível. Na engrenagem, Avanço rápido
+permite configurar P1 e P2 antes de iniciar uma partida. Um toque curto
+liga ou desliga a aceleração. Os alvos são 120, 480 e 960 quadros emulados
+por segundo. A opção Geral mantém a preferência anterior.
+
+Fora do pareamento o DS oculto mantém 60 FPS. Com os dois rádios ativos,
+ambos seguem o alvo do jogador visível. O modo geral ilimitado passa a 2×
+enquanto pareado. Três quadros consecutivos de um DS com novos timeouts
+ativam fallback=1 para os dois até religar o avanço ou reconectar.
+Compare targetFPS com actual e emuFPS. A proteção não garante estabilidade.
+Teste 2× primeiro, com cópias dos saves e sem troca de itens importantes.

@@ -13,7 +13,7 @@ class PlayerSaveTest {
     }
     @Test fun sampleDoesNotRepeatStaleFps() {
         val meter = FrameSample()
-        val data = LongArray(54)
+        val data = LongArray(56)
         meter.update(data.copyOf())
         data[0]=1000000000L; data[1]=120; data[3]=67027964
         meter.update(data.copyOf())
@@ -26,7 +26,7 @@ class PlayerSaveTest {
     }
     @Test fun profileSeparatesRepeatsAndSampledTimes() {
         val meter = FrameSample()
-        val v = LongArray(54)
+        val v = LongArray(56)
         meter.update(v.copyOf())
         v[0]=1000000000L
         v[1]=60

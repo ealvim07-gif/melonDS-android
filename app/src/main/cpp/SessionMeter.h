@@ -37,7 +37,24 @@ inline int64_t ns(clockid_t clock=CLOCK_MONOTONIC) {
     return int64_t(t.tv_sec)*1000000000+t.tv_nsec;
 }
 inline std::atomic<int> profile{0}, skip{-1}, requested{60};
-inline std::atomic_bool paired{false};
+inline std::atomic_bool paired{false}, guarded{false};
+inline std::atomic<int> factor[2]{};
+inline std::atomic<unsigned> generation{0};
+inline void rearm() {
+    guarded = false;
+    ++generation;
+}
+// One owner per emulation thread. Isolated timeouts are normal on the radio.
+inline void checkHealth(int id) {
+    static thread_local unsigned epoch = 0, consecutive = 0;
+    static thread_local int64_t previous = 0;
+    const auto current = generation.load();
+    const auto timeouts = player[id].timeouts.load();
+    if (epoch != current || timeouts <= previous) consecutive = 0;
+    else if (++consecutive >= 3) guarded = true;
+    previous = timeouts;
+    epoch = current;
+}
 inline Counter benchmarkUntil{};
 inline std::condition_variable advanced;
 inline std::mutex progress;
@@ -45,6 +62,7 @@ inline Counter baseline[2]{};
 inline void pair(bool ready) {
     std::lock_guard<std::mutex> lock(progress);
     if (ready && !paired.load()) {
+        rearm();
         for(int i=0;i<2;++i) baseline[i]=player[i].cycles.load();
     }
     paired=ready;
@@ -53,6 +71,7 @@ inline void pair(bool ready) {
 // Bound catch-up without holding the radio gate or blocking a peer indefinitely.
 inline void pace(int id) {
     if(!paired.load()) return;
+    checkHealth(id);
     const auto start=ns();
     const int other=1-id;
     auto lead=[&] {

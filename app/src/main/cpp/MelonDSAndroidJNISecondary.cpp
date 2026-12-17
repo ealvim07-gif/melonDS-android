@@ -52,6 +52,7 @@ namespace
         double lastTick = secondaryNowMs();
         double lastMeasureFpsTick = lastTick;
         double frameLimitError = 0.0;
+        int lastTarget = 60;
 
         const bool ready = MelonDSAndroid::start(kSecondaryInstanceId);
         pthread_mutex_lock(&secondaryMutex);
@@ -90,7 +91,7 @@ namespace
             const bool useHints = supportsHints && SessionMeter::profile.load() == 2;
             if (useHints && !hint) {
                 hint = std::make_unique<NdkPerformanceHintManager>();
-                hint->createSession(gettid(), 1000000000LL/60);
+                hint->createSession(gettid(), lastTarget > 0 ? 1000000000LL/lastTarget : 1000000LL);
             } else if (!useHints && hint) {
                 hint->destroySession();
                 hint.reset();
@@ -103,6 +104,11 @@ namespace
             double delay = currentTick - lastTick;
 
             const int target = LocalSession::target(1);
+            if (target != lastTarget) {
+                frameLimitError = 0;
+                lastTarget = target;
+                if (hint) hint->updateTargetWorkDuration(target > 0 ? 1000000000LL/target : 1000000LL);
+            }
             double frameTimeStep = target > 0 ? (double)nLines / (target * 263.0) * 1000.0 : 0;
             if (frameTimeStep < 1)
                 frameTimeStep = 1;
@@ -406,6 +412,12 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_performance(JNIEnv*, jobject, jint
 }
 
 JNIEXPORT void JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_speedPreset(JNIEnv*, jobject, jint id, jint factor)
+{
+    LocalSession::setFactor(id, factor);
+}
+
+JNIEXPORT void JNICALL
 Java_me_magnum_melonds_SecondaryMelonEmulator_benchmark(JNIEnv*, jobject, jboolean start)
 {
     SessionMeter::benchmarkUntil = start ? SessionMeter::ns()+30000000000LL : 0;
@@ -421,14 +433,14 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_counters(JNIEnv* env, jobject, jin
         p.cpu.load(), p.render.load(), p.wait.load(), p.last.load(),
         p.jit.load(), p.renderer.load(), p.loaded.load(), p.writes.load(), p.errors.load(),
         p.egl.load(), p.jni.load(), p.drops.load(), p.timeouts.load(), p.acks.load(),
-        LocalSession::showSecond.load() == (id == 1) ? SessionMeter::requested.load() : 60, SessionMeter::paired.load(),
+        LocalSession::request(id), SessionMeter::paired.load(),
         LocalSession::sent[id].load(), LocalSession::received[id].load(),
         p.omitted.load(), p.wireless.load(), p.pacing.load(), p.compiles.load(),
         p.invalidations.load(), p.fastMem.load(), p.block.load(), p.samples.load(),
         p.parts[0].load(), p.parts[1].load(), p.parts[2].load(), p.parts[3].load(), p.parts[4].load(), p.parts[5].load(), p.parts[6].load(), p.parts[7].load(), p.parts[8].load(), p.parts[9].load(), p.parts[10].load(), p.parts[11].load(), p.parts[12].load(), p.parts[13].load(),
         p.gpuNs.load(), p.gpuSamples.load(), p.repeats.load(),
         p.semaphoreNs.load(), p.mutexNs.load(), p.hidden.load(), p.threaded.load(),
-        p.uploads.load(), p.rewindDraws.load(), LocalSession::target(id)
+        p.uploads.load(), p.rewindDraws.load(), LocalSession::target(id), LocalSession::fastForward.load() && SessionMeter::paired.load() && SessionMeter::guarded.load(), SessionMeter::factor[id].load()
     };
     auto count = sizeof(values)/sizeof(values[0]);
     auto result = env->NewLongArray(count);

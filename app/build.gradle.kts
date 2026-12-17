@@ -11,6 +11,7 @@ plugins {
     alias(libs.plugins.room)
 }
 
+val speedPreview = providers.gradleProperty("speedPreview").orNull == "true"
 val padPreview = providers.gradleProperty("padPreview").orNull == "true"
 val isolatedTest = providers.gradleProperty("isolatedTest").orNull == "true"
 val arm64Perf = providers.gradleProperty("arm64Perf").orNull == "true"
@@ -67,7 +68,7 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
         getByName("debug") {
-            applicationIdSuffix = if (padPreview) ".dev.pad" else if (isolatedTest) ".dev.perftest" else ".dev"
+            applicationIdSuffix = if (speedPreview) ".dev.speed" else if (padPreview) ".dev.pad" else if (isolatedTest) ".dev.perftest" else ".dev"
         }
     }
 

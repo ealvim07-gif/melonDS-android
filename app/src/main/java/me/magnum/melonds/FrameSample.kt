@@ -47,6 +47,6 @@ internal class FrameSample {
             seconds, fps, delta(2)/seconds, speed*100, speed, delta(4)/1e6, delta(5)/1e6, delta(6)/1e6) + status + work + detail +
             " gpuIntervalMs=$gpu gpuSamples=${delta(45)} repeats=${delta(46)}" +
             " semaphoreMs=${delta(47)/1e6} mutexMs=${delta(48)/1e6} hidden=${delta(49)} threaded3D=${v[50]}" +
-            " published=${delta(51)} rewindDraws=${delta(52)} targetFPS=${v[53]}"
+            " published=${delta(51)} rewindDraws=${delta(52)} targetFPS=${v[53]} fallback=${v[54]} preset=${v[55]}"
     }
 }

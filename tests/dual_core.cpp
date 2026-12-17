@@ -1,6 +1,6 @@
 // GPL-3.0-or-later. Headless x86_64 fixture, no ROM or proprietary BIOS required.
 #include <cerrno>
-#include "SessionMeter.h"
+#include "LocalSession.h"
 #include <cassert>
 #include <chrono>
 #include <cstdio>
@@ -260,7 +260,7 @@ int main() {
     for(bool jit: {false,true}) for(int count: {1,2}) {
         auto a=boot(ids[0],jit);
         auto b=count==2 ? boot(ids[1],jit) : nullptr;
-        for (int target: {60,120,180,240,0}) {
+        for (int target: {60,120,180,240,480,960,0}) {
             auto run=[&](NDS& ds) {
                 auto start=std::chrono::steady_clock::now();
                 for(int i=1;i<=60;i++){
@@ -293,28 +293,42 @@ int main() {
             assert(radio[0] && radio[1]);
             assert(memcmp(a->Wifi.GetMAC(), b->Wifi.GetMAC(),6)!=0);
             SessionMeter::pair(true);
-            auto begin=Platform::GetUSCount();
-            auto advance=[](NDS& ds, int id) {
-                for (int i=0;i<90;++i) {
-                    ds.GPU.OmitDisplay=(i/5)%2!=id;
-                    ds.SPU.DiscardHostOutput=id==1;
-                    auto cycles=ds.GetSysClockCycles(0);
-                    assert(ds.RunFrame()==263);
-                    SessionMeter::player[id].cycles+=ds.GetSysClockCycles(0)-cycles;
-                    SessionMeter::pace(id);
+            for(int factor:{1,2,8,16}) {
+                LocalSession::fastForward = factor != 1;
+                if (factor != 1) {
+                    assert(LocalSession::setFactor(0,factor));
+                    assert(LocalSession::setFactor(1,factor));
                 }
-            };
-            std::thread peer(advance,std::ref(*b),1);
-            advance(*a,0);
-            peer.join();
+                const int limit=60*factor;
+                auto begin=Platform::GetUSCount();
+                auto advance=[=](NDS& ds, int id) {
+                    for (int i=0;i<90;++i) {
+                        if (!id) LocalSession::showSecond=(i/5)%2;
+                        ds.GPU.OmitDisplay=(i/5)%2!=id;
+                        ds.SPU.DiscardHostOutput=id==1;
+                        auto cycles=ds.GetSysClockCycles(0);
+                        assert(ds.RunFrame()==263);
+                        SessionMeter::player[id].cycles+=ds.GetSysClockCycles(0)-cycles;
+                        SessionMeter::pace(id);
+                        assert(LocalSession::target(id)==limit);
+                        const auto deadline=begin+(i+1)*1000000ULL/limit;
+                        const auto now=Platform::GetUSCount();
+                        if (deadline>now) std::this_thread::sleep_for(std::chrono::microseconds(deadline-now));
+                    }
+                };
+                std::thread peer(advance,std::ref(*b),1);
+                advance(*a,0);
+                peer.join();
+                assert(radio[0] && radio[1]);
+                assert(a->GetSysClockCycles(0)==b->GetSysClockCycles(0));
+                printf("radio paired jit=%d target=%d switches=17 fps=%.2f paceMs=%.2f/%.2f\n",jit,limit,
+                    90e6/(Platform::GetUSCount()-begin),SessionMeter::player[0].pacing.exchange(0)/1e6,
+                    SessionMeter::player[1].pacing.exchange(0)/1e6);
+                checkLink(a->Wifi,b->Wifi,42+factor);
+                checkLink(b->Wifi,a->Wifi,73+factor);
+            }
             SessionMeter::pair(false);
-            assert(radio[0] && radio[1]);
-            assert(a->GetSysClockCycles(0)==b->GetSysClockCycles(0));
-            printf("radio paired jit=%d switches=17 fps=%.2f paceMs=%.2f/%.2f\n",jit,
-                90e6/(Platform::GetUSCount()-begin),SessionMeter::player[0].pacing.exchange(0)/1e6,
-                SessionMeter::player[1].pacing.exchange(0)/1e6);
-            checkLink(a->Wifi,b->Wifi,42);
-            checkLink(b->Wifi,a->Wifi,73);
+            LocalSession::fastForward=false;
             for(auto ds:{a.get(),b.get()}) ds->Wifi.SetPowerCnt(0);
             assert(!radio[0] && !radio[1]);
             puts("bidirectional Wifi::TXSendFrame -> LocalMP -> Wifi::CheckRX passed");
