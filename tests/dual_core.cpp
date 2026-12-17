@@ -85,7 +85,7 @@ void* DynamicLibrary_LoadFunction(DynamicLibrary* lib, const char* name) { retur
 }
 
 // Original minimal homebrew. Both CPUs increment a register and branch back.
-static std::unique_ptr<NDS> boot(int& id, bool jit) {
+static std::unique_ptr<NDS> boot(int& id, bool jit, bool checksum = false) {
     NDSArgs args;
     if (!jit) args.JIT.reset();
     args.Firmware.GetHeader().MacAddr[5] = 0x30 + id;
@@ -99,10 +99,13 @@ static std::unique_ptr<NDS> boot(int& id, bool jit) {
     header.ARM7ROMOffset=0x400;
     header.ARM9RAMAddress=header.ARM9EntryAddress=0x02000000;
     header.ARM7RAMAddress=header.ARM7EntryAddress=0x03800000;
-    header.ARM9Size=header.ARM7Size=8;
+    // ARM: sum 128..1, store to PC+8+4, then loop without changing the result.
+    const u32 sum[]={0xe3a00000,0xe3a01080,0xe0800001,0xe2511001,
+                     0x1afffffc,0xe58f0004,0xeafffffe,0,0};
+    header.ARM9Size=header.ARM7Size=checksum ? sizeof(sum) : 8;
     memcpy(rom.data(),&header,sizeof(header));
     const u32 loop[]={0xe2800001,0xeafffffd};
-    for (int off:{0x200,0x400}) memcpy(rom.data()+off,loop,sizeof(loop));
+    for (int off:{0x200,0x400}) memcpy(rom.data()+off,checksum ? sum : loop,header.ARM9Size);
     auto cart=NDSCart::ParseROM(rom.data(),rom.size(),&id);
     assert(cart);
     ds->SetNDSCart(std::move(cart));
@@ -110,6 +113,28 @@ static std::unique_ptr<NDS> boot(int& id, bool jit) {
     ds->Start();
     assert(ds->IsJITEnabled()==jit);
     return ds;
+}
+
+static void verifyExecution() {
+    int ids[]={0,1};
+    auto ref=boot(ids[0],false,true), compiled=boot(ids[1],true,true);
+    for(int frame=0; frame<120; ++frame) {
+        for(auto ds:{ref.get(),compiled.get()}) {
+            assert(ds->RunFrame()==263);
+            for(auto base:{ds->MainRAM,ds->ARM7WRAM}) {
+                u32 value=0;
+                memcpy(&value,base+32,sizeof(value));
+                assert(value==8256);
+            }
+            assert(ds->ARM7.R[0]==8256 && ds->ARM9.R[0]==8256);
+            assert(!ds->ARM7.R[1] && !ds->ARM9.R[1]);
+        }
+        // Sample the shared event clock. The two execution modes can end a
+        // frame at different instruction boundaries. Bound observed drift for this ROM.
+        const auto a=ref->SysTimestamp, b=compiled->SysTimestamp;
+        assert((a>b ? a-b : b-a)<=18);
+    }
+    puts("ARM7/ARM9 interpreter and JIT checksum, RAM and bounded clock skew OK");
 }
 
 static void checkLink(Wifi& sender, Wifi& receiver, int token) {
@@ -291,6 +316,7 @@ int main() {
     const bool stress = getenv("RC_RADIO_STRESS") != nullptr;
     verifyGbaSlot();
     assert(flashWrites == 1);
+    verifyExecution();
     verifyObjects();
     for(bool threaded:{false,true}) {
         verifyDisplay(threaded);
