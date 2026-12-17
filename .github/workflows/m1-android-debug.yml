@@ -120,6 +120,18 @@ jobs:
           path: verified/O3-ThinLTO-speed/*
           if-no-files-found: error
           retention-days: 7
+      - name: Build and validate ARM64 O3-ThinLTO-turbo
+        env:
+          MODE: O3-ThinLTO-turbo
+        run: bash tests/arm64-variant.sh
+
+      - name: Upload O3-ThinLTO-turbo
+        uses: actions/upload-artifact@v4
+        with:
+          name: melonDS-arm64-O3-ThinLTO-turbo
+          path: verified/O3-ThinLTO-turbo/*
+          if-no-files-found: error
+          retention-days: 7
       - name: Build and validate ARM64 O2
         env:
           MODE: O2

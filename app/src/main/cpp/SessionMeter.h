@@ -39,30 +39,59 @@ inline int64_t ns(clockid_t clock=CLOCK_MONOTONIC) {
 inline std::atomic<int> profile{0}, skip{-1}, requested{60};
 inline std::atomic_bool paired{false}, guarded{false};
 inline std::atomic<int> factor[2]{};
-inline std::atomic<unsigned> generation{0};
-inline void rearm() {
+// Protected by the existing pacing mutex. Require progress on BOTH workers
+// before retrying a coordinated speed. Repeated failures back off to 24s at 60 Hz.
+inline std::mutex progress;
+inline unsigned consecutive[2]{}, healthy[2]{}, retryFrames = 180;
+inline int64_t previous[2]{}, previousDrops[2]{};
+inline void resetHealthLocked() {
     guarded = false;
-    ++generation;
+    retryFrames = 180;
+    for (int i=0; i<2; ++i) {
+        consecutive[i] = healthy[i] = 0;
+        previous[i] = player[i].timeouts.load();
+        previousDrops[i] = player[i].drops.load();
+    }
 }
-// One owner per emulation thread. Isolated timeouts are normal on the radio.
+inline void rearm() {
+    std::lock_guard<std::mutex> lock(progress);
+    resetHealthLocked();
+}
+inline void checkHealthLocked(int id) {
+    const auto count = player[id].timeouts.load();
+    const auto drops = player[id].drops.load();
+    const bool timedOut = count > previous[id];
+    const bool lost = drops > previousDrops[id];
+    previous[id] = count;
+    previousDrops[id] = drops;
+    if (guarded.load()) {
+        if (timedOut || lost) {
+            healthy[0] = healthy[1] = 0;
+        } else {
+            if (healthy[id] < retryFrames) ++healthy[id];
+            if (healthy[0] >= retryFrames && healthy[1] >= retryFrames) {
+                if (retryFrames < 1440) retryFrames *= 2;
+                guarded = false;
+            }
+        }
+    } else if (!timedOut) {
+        consecutive[id] = 0;
+    } else if (++consecutive[id] >= 3) {
+        consecutive[0] = consecutive[1] = healthy[0] = healthy[1] = 0;
+        guarded = true;
+    }
+}
 inline void checkHealth(int id) {
-    static thread_local unsigned epoch = 0, consecutive = 0;
-    static thread_local int64_t previous = 0;
-    const auto current = generation.load();
-    const auto timeouts = player[id].timeouts.load();
-    if (epoch != current || timeouts <= previous) consecutive = 0;
-    else if (++consecutive >= 3) guarded = true;
-    previous = timeouts;
-    epoch = current;
+    std::lock_guard<std::mutex> lock(progress);
+    checkHealthLocked(id);
 }
 inline Counter benchmarkUntil{};
 inline std::condition_variable advanced;
-inline std::mutex progress;
 inline Counter baseline[2]{};
 inline void pair(bool ready) {
     std::lock_guard<std::mutex> lock(progress);
     if (ready && !paired.load()) {
-        rearm();
+        resetHealthLocked();
         for(int i=0;i<2;++i) baseline[i]=player[i].cycles.load();
     }
     paired=ready;
@@ -71,7 +100,6 @@ inline void pair(bool ready) {
 // Bound catch-up without holding the radio gate or blocking a peer indefinitely.
 inline void pace(int id) {
     if(!paired.load()) return;
-    checkHealth(id);
     const auto start=ns();
     const int other=1-id;
     auto lead=[&] {
@@ -79,6 +107,8 @@ inline void pace(int id) {
               (player[other].cycles.load()-baseline[other].load());
     };
     std::unique_lock<std::mutex> lock(progress);
+    if (!paired.load()) return;
+    checkHealthLocked(id);
     advanced.notify_one();
     if (lead() <= 2*560190) return;
     advanced.wait_for(lock, std::chrono::milliseconds(16), [&] {

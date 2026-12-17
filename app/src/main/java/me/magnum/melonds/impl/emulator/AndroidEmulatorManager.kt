@@ -123,7 +123,8 @@ class AndroidEmulatorManager(
             } else {
                 messageQueue.start()
                 MelonEmulator.setupCheats(cheats.toTypedArray())
-                MelonEmulator.startEmulation()
+                LocalPlayers.restoreSpeeds(context)
+                MelonEmulator.startEmulation(LocalPlayers.pinned(context))
 
                 RomLaunchResult.LaunchSuccessful(loadResult != MelonEmulator.LoadResult.SUCCESS_GBA_FAILED)
             }
@@ -140,7 +141,8 @@ class AndroidEmulatorManager(
                 FirmwareLaunchResult.LaunchFailed(result)
             } else {
                 messageQueue.start()
-                MelonEmulator.startEmulation()
+                LocalPlayers.restoreSpeeds(context)
+                MelonEmulator.startEmulation(LocalPlayers.pinned(context))
                 FirmwareLaunchResult.LaunchSuccessful
             }
         }

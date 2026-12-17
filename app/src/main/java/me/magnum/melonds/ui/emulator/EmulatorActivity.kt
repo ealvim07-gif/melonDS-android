@@ -200,8 +200,7 @@ class EmulatorActivity : AppCompatActivity() {
     private lateinit var melonTouchHandler: MelonTouchHandler
     private lateinit var nativeInputListener: INativeInputListener
     private val frontendInputHandler = object : FrontendInputHandler() {
-        var fastForwardEnabled = false
-            private set
+        val fastForwardEnabled: Boolean get() = MelonEmulator.fastForwardActive()
         var microphoneEnabled = true
             private set
 
@@ -215,10 +214,18 @@ class EmulatorActivity : AppCompatActivity() {
         }
 
         override fun onFastForwardPressed() {
-            fastForwardEnabled = !fastForwardEnabled
+            if (LocalPlayers.pinned(applicationContext)) {
+                Toast.makeText(this@EmulatorActivity, "Avanço fixo · segure ⏩ para desativar", Toast.LENGTH_SHORT).show()
+                syncSpeed()
+                return
+            }
+            MelonEmulator.setFastForwardEnabled(!fastForwardEnabled)
+            syncSpeed()
+        }
+
+        fun syncSpeed() {
             binding.viewLayoutControls.setLayoutComponentToggleState(LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, fastForwardEnabled)
             presentation?.layoutView?.setLayoutComponentToggleState(LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, fastForwardEnabled)
-            MelonEmulator.setFastForwardEnabled(fastForwardEnabled)
             refreshTools()
         }
 
@@ -297,7 +304,7 @@ class EmulatorActivity : AppCompatActivity() {
         binding.quickSettings.setOnClickListener { quickSettings() }
         binding.quickSpeed.setOnClickListener {
             frontendInputHandler.onFastForwardPressed()
-            Toast.makeText(this,LocalPlayers.speedMessage(),Toast.LENGTH_SHORT).show()
+            if (!LocalPlayers.pinned(applicationContext)) Toast.makeText(this,LocalPlayers.speedMessage(),Toast.LENGTH_SHORT).show()
         }
         binding.quickSpeed.setOnLongClickListener {
             chooseSpeed(if (LocalPlayers.second) 1 else 0)
@@ -306,8 +313,9 @@ class EmulatorActivity : AppCompatActivity() {
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 LocalPlayers.speedFallback.collectLatest { limited ->
+                    refreshTools()
                     if (limited) Toast.makeText(this@EmulatorActivity,
-                        "Espera wireless repetida · voltamos a 60 FPS. Desligue e religue ⏩ para tentar de novo.",
+                        "Proteção wireless · 60 FPS temporários. O avanço volta automaticamente quando a conexão estabilizar.",
                         Toast.LENGTH_LONG).show()
                 }
             }
@@ -580,8 +588,7 @@ class EmulatorActivity : AppCompatActivity() {
                 viewModel.emulatorState.collectLatest {
                     binding.quickTools.isVisible = it.isRunning()
                     if (it.isRunning()) {
-                        LocalPlayers.restoreSpeeds(applicationContext)
-                        refreshTools()
+                        frontendInputHandler.syncSpeed()
                     }
                     when (it) {
                         is EmulatorState.Uninitialized -> {
@@ -1051,7 +1058,12 @@ class EmulatorActivity : AppCompatActivity() {
     private fun refreshTools() {
         binding.quickPlayer.isVisible = LocalPlayers.active
         binding.quickPlayer.text = if (LocalPlayers.second) "P1" else "P2"
-        binding.quickSpeed.setColorFilter(if (frontendInputHandler.fastForwardEnabled) 0xff52ebbf.toInt() else -1)
+        binding.quickSpeed.setColorFilter(when {
+            !frontendInputHandler.fastForwardEnabled -> -1
+            LocalPlayers.speedFallback.value -> 0xffffaf46.toInt()
+            LocalPlayers.pinned(applicationContext) -> 0xff65caff.toInt()
+            else -> 0xff52ebbf.toInt()
+        })
     }
 
     private fun speedLabel(id: Int): String {
@@ -1064,11 +1076,18 @@ class EmulatorActivity : AppCompatActivity() {
         val labels = arrayOf("2×  ·  120 FPS", "8×  ·  480 FPS", "16×  ·  960 FPS", "Usar configuração geral")
         AlertDialog.Builder(this)
             .setTitle("Avanço rápido · P${id+1}")
+            .setNeutralButton(if (LocalPlayers.pinned(applicationContext)) "Desativar avanço fixo" else "Fixar avanço ao jogar") { _, _ ->
+                val enable = !LocalPlayers.pinned(applicationContext)
+                LocalPlayers.pin(applicationContext, enable)
+                if (MelonEmulator.fastForwardActive() != enable) MelonEmulator.setFastForwardEnabled(enable)
+                frontendInputHandler.syncSpeed()
+                Toast.makeText(this, if (enable) "Avanço fixo para P1 e P2 · segure ⏩ para desativar" else "Velocidade normal", Toast.LENGTH_LONG).show()
+            }
             .setSingleChoiceItems(labels, factors.indexOf(LocalPlayers.speedFactor(applicationContext,id))) { dialog, index ->
                 LocalPlayers.setSpeedFactor(applicationContext,id,factors[index])
                 dialog.dismiss()
                 refreshTools()
-                Toast.makeText(this,"P${id+1} · ${speedLabel(id)} · toque em ⏩ para alternar",Toast.LENGTH_SHORT).show()
+                Toast.makeText(this,"P${id+1} · ${speedLabel(id)} · segure ⏩ para configurar",Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancelar",null).show()
     }
@@ -1140,7 +1159,7 @@ class EmulatorActivity : AppCompatActivity() {
             if (frontendInputHandler.microphoneEnabled) "Mic ligado" else "Mic off",
             if (canSave) "Salvar" else "Opções",
             "Trocar\ntelas", "Menu",
-            if (frontendInputHandler.fastForwardEnabled) "Normal" else "Acelerar",
+            if (LocalPlayers.pinned(applicationContext)) "Fixo" else if (frontendInputHandler.fastForwardEnabled) "Normal" else "Acelerar",
             if (canLoad) "Carregar" else if (dual) (if (LocalPlayers.second) "Ir ao P1" else "Ir ao P2") else "Perfil",
             "Controles", "▶"
         )

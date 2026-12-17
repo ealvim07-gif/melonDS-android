@@ -83,7 +83,8 @@ object MelonEmulator {
 
     private external fun bootFirmwareInternal(): Int
 
-	external fun startEmulation()
+	external fun startEmulation(pinned: Boolean)
+    external fun fastForwardActive(): Boolean
 
     external fun presentFrame(deadlineNs: Long, frameRenderCallback: FrameRenderCallback)
 

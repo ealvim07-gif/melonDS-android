@@ -56,6 +56,13 @@ object LocalPlayers {
 
     val speedFallback = kotlinx.coroutines.flow.MutableStateFlow(false)
 
+    fun pinned(context: Context) = prefs(context).getBoolean("pinnedSpeed", false)
+
+    fun pin(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("pinnedSpeed", enabled).apply()
+        if (measuring != null) mixed = true
+    }
+
     fun speedFactor(context: Context, id: Int) = prefs(context).getInt("factor$id",0)
 
     @Synchronized fun setSpeedFactor(context: Context, id: Int, factor: Int) {
@@ -73,7 +80,7 @@ object LocalPlayers {
         val v = SecondaryMelonEmulator.counters(if (second) 1 else 0)
         val speed = if (v[53] <= 0L) "ilimitado" else "${v[53]/60.0}×"
         val who = if (v[19] == 1L) "P1 + P2" else if (second) "P2" else "P1"
-        return "$who · alvo $speed"
+        return if (v[54] != 0L) "$who · proteção wireless · 60 FPS temporários" else "$who · alvo $speed"
     }
 
     fun paired() = active && SecondaryMelonEmulator.counters(0)[19] != 0L

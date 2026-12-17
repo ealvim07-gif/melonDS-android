@@ -49,7 +49,7 @@ std::atomic_bool isThreadReallyPaused = false;
 int observedFrames = 0;
 std::atomic<float> fps{0};
 float fastForwardSpeedMultiplier;
-bool isFastForwardEnabled = false;
+
 
 jobject globalCameraManager;
 MelonDSAndroidCameraHandler* androidCameraHandler;
@@ -240,15 +240,15 @@ Java_me_magnum_melonds_MelonEmulator_bootFirmwareInternal(JNIEnv* env, jobject t
 }
 
 JNIEXPORT void JNICALL
-Java_me_magnum_melonds_MelonEmulator_startEmulation(JNIEnv* env, jobject thiz)
+Java_me_magnum_melonds_MelonEmulator_startEmulation(JNIEnv* env, jobject thiz, jboolean pinned)
 {
     stop = false;
     isThreadReallyPaused = false;
     observedFrames = 0;
     fps = 0;
-    SessionMeter::requested = 60;
-    LocalSession::fastForward = false;
-    isFastForwardEnabled = false;
+    SessionMeter::requested = pinned ? static_cast<int>(60 * fastForwardSpeedMultiplier) : 60;
+    SessionMeter::rearm();
+    LocalSession::fastForward = pinned;
 
     pthread_mutex_init(&emuThreadMutex, NULL);
     pthread_cond_init(&emuThreadCond, NULL);
@@ -535,10 +535,15 @@ Java_me_magnum_melonds_MelonEmulator_takeScreenshot(JNIEnv* env, jobject thiz)
     return MelonDSAndroid::takeScreenshot();
 }
 
+JNIEXPORT jboolean JNICALL
+Java_me_magnum_melonds_MelonEmulator_fastForwardActive(JNIEnv*, jobject)
+{
+    return LocalSession::fastForward.load();
+}
+
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_MelonEmulator_setFastForwardEnabled(JNIEnv* env, jobject thiz, jboolean enabled)
 {
-    isFastForwardEnabled = enabled;
     SessionMeter::requested = enabled ? static_cast<int>(60 * fastForwardSpeedMultiplier) : 60;
     if (enabled) SessionMeter::rearm();
     LocalSession::fastForward = enabled;
@@ -562,7 +567,7 @@ Java_me_magnum_melonds_MelonEmulator_updateEmulatorConfiguration(JNIEnv* env, jo
 
     MelonDSAndroid::updateEmulatorConfiguration(std::make_unique<MelonDSAndroid::EmulatorConfiguration>(std::move(newConfiguration)));
 
-    if (isFastForwardEnabled)
+    if (LocalSession::fastForward.load())
         SessionMeter::requested = static_cast<int>(60 * fastForwardSpeedMultiplier);
 }
 }

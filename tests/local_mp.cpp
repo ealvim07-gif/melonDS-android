@@ -74,6 +74,20 @@ int main() {
                 SessionMeter::checkHealth(0);
             }
             assert(LocalSession::target(0)==60 && LocalSession::target(1)==60);
+            for(int i=0;i<200;i++) SessionMeter::checkHealth(0);
+            assert(LocalSession::target(0)==60);
+            ++SessionMeter::player[1].drops;
+            SessionMeter::checkHealth(1);
+            for(int i=0;i<179;i++) for(int n:{0,1}) SessionMeter::checkHealth(n);
+            assert(LocalSession::target(0)==60);
+            for(int n:{0,1}) SessionMeter::checkHealth(n);
+            assert(LocalSession::target(0)==rate && LocalSession::target(1)==rate);
+            for(int i=0;i<3;i++) {
+                ++SessionMeter::player[1].timeouts;
+                SessionMeter::checkHealth(1);
+            }
+            for(int i=0;i<180;i++) for(int n:{0,1}) SessionMeter::checkHealth(n);
+            assert(LocalSession::target(1)==60);
             SessionMeter::rearm();
             assert(LocalSession::target(0)==rate && LocalSession::target(1)==rate);
             SessionMeter::pair(false);
@@ -110,6 +124,16 @@ int main() {
     assert(adaptive.show(false,false,2,-1,3));
     assert(adaptive.show(false,false,0,0,4));
     FrameUploadPolicy policy;
+    for (int profile : {1,2}) {
+        FrameUploadPolicy slow;
+        slow.observe(36000000);
+        int count = 0;
+        for (int i=0;i<20;i++) count += slow.show(false,true,profile,-1,i*36000000LL);
+        assert(count==10);
+        assert(!slow.show(true,true,profile,-1,721000000));
+        assert(slow.show(false,true,profile,-1,722000000));
+        assert(slow.show(false,true,profile,0,723000000));
+    }
     int uploads = 0;
     for (int i=0;i<240;++i) {
         assert(!policy.upload(true,false,0));

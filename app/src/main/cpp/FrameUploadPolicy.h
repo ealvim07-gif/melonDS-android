@@ -15,7 +15,15 @@ struct FrameUploadPolicy {
     bool show(bool hidden, bool fast, int profile, int manual, int64_t now) {
         if (hidden) { wasHidden = true; remaining = 0; next = 0; return false; }
         if (wasHidden) { wasHidden = false; remaining = 0; next = 0; }
-        if (manual < 0 && fast) return upload(false,true,now,profile == 1 ? 30 : 60);
+        if (manual < 0 && fast) {
+            // A wall-clock cap alone skips nothing when emulation falls below
+            // presentation rate. Bound visible work in the two speed profiles.
+            const bool optimize = profile == 1 || profile == 2;
+            if (optimize && remaining > 0) { --remaining; return false; }
+            if (!upload(false,true,now,profile == 1 ? 30 : 60)) return false;
+            remaining = optimize && work > 16000000 ? 1 : 0;
+            return true;
+        }
         next = 0;
         int gap = manual;
         if (manual < 0) {
