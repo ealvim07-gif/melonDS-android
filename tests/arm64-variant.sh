@@ -60,6 +60,21 @@ unzip -p "$apk" assets/build-revisions.txt | cmp - app/src/main/assets/build-rev
 signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
 "$signer" verify --print-certs "$apk" | grep 'certificate SHA-256 digest:' >"verified/$MODE/certificate.txt"
 if (( ${#rc[@]} )); then
+    "$(dirname "$signer")/zipalign" -c 4 "$apk"
+    echo "RC APK alignment OK"
+    cat "verified/$MODE/certificate.txt"
+    cat > "verified/$MODE/LEIA-ME.txt" <<EOF
+melonDS RC ARM64 · build $GITHUB_RUN_NUMBER · $GITHUB_SHA
+Pacote $package · teste com assinatura de desenvolvimento.
+Extraia o ZIP e abra melonDS-arm64-$MODE.apk.
+Mantenha a instalação anterior e exporte seu progresso antes de atualizar.
+Se a assinatura for incompatível, cancele. Não desinstale nem limpe os dados.
+Use cópias das ROMs em pasta separada e importe cópias dos saves nos detalhes do jogo.
+Para restaurar um ZIP de saves, selecione o jogador correto e confira a versão do jogo.
+Este ZIP de instalação não contém saves. Não use o original para testar o Pal Park.
+Para medir, abra a engrenagem em jogo e inicie uma medição de 30 segundos.
+Compartilhe somente o diagnóstico TXT revisado, sem ROMs ou arquivos de progresso.
+EOF
     "$aapt" dump badging "$apk" > "$RUNNER_TEMP/rc-badging"
     grep -F "versionCode='$((100000+GITHUB_RUN_NUMBER))'" "$RUNNER_TEMP/rc-badging"
     grep -Fx "native-code: 'arm64-v8a'" "$RUNNER_TEMP/rc-badging" || grep -Eq "^native-code: 'arm64-v8a' *$" "$RUNNER_TEMP/rc-badging"
