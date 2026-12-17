@@ -24,6 +24,7 @@ object LocalPlayers {
         private set
 
     @Synchronized fun configure(value: Int, frames: Int) {
+        if (measuring != null) mixed = true
         profile = value
         skip = frames
         SecondaryMelonEmulator.performance(value, frames)
@@ -51,6 +52,50 @@ object LocalPlayers {
         return "batteryC=$temp thermalStatus=$level"
     }
 
+    fun profileName() = listOf("Equilibrado", "Máximo", "Multiplayer", "Economia")[profile]
+
+    fun paired() = active && SecondaryMelonEmulator.counters(0)[19] != 0L
+
+    private fun revisions(context: Context) = runCatching {
+        context.assets.open("build-revisions.txt").bufferedReader().use { it.readText().trim() }
+    }.getOrDefault("local")
+
+    private fun deviceSample(context: Context): String {
+        val mhz = (0..15).mapNotNull { id ->
+            runCatching {
+                val khz = File("/sys/devices/system/cpu/cpu$id/cpufreq/scaling_cur_freq").readText().trim().toLong()
+                "$id=" + khz/1000
+            }.getOrNull()
+        }
+        return thermal(context) + " pssKiB=" + android.os.Debug.getPss() +
+            " cpuMHz=" + mhz.joinToString(",").ifEmpty { "NA" }
+    }
+
+    private fun prefs(context: Context) = context.getSharedPreferences("performance_v1", Context.MODE_PRIVATE)
+    private fun previous(context: Context) = org.json.JSONArray(prefs(context).getString("runs", "[]") ?: "[]")
+    private var mixed = false
+    private val tracked = listOf(8, 9, 18, 19, 27)
+    private fun changed(id: Int, data: LongArray) =
+        baseline.getOrNull(id)?.let { start -> tracked.any { start[it] != data[it] } } ?: true
+
+    @Synchronized fun summary(context: Context): String {
+        val live = (0..(if (active) 1 else 0)).joinToString("\n") { id ->
+            val v = SecondaryMelonEmulator.counters(id)
+            val renderer = listOf("Software","OpenGL","Compute").getOrNull(v[9].toInt()) ?: "?"
+            fun flag(i: Int) = when(v[i]) { 1L -> "sim"; 0L -> "não"; else -> "?" }
+            "P${id+1} · $renderer · JIT ${flag(8)} · memória rápida ${flag(27)}"
+        }
+        val status = if (measuring != null) "Medindo · ${(android.os.SystemClock.elapsedRealtime()-started)/1000} s" else profileName()
+        val runs = previous(context)
+        val recent = (0 until runs.length()).map { runs.getJSONObject(it) }
+        val key = recent.firstOrNull()?.getString("group")
+        val best = recent.filter { it.getBoolean("valid") && it.getString("group")==key }.maxByOrNull { it.getDouble("score") }
+        val ranking = best?.let { "Maior velocidade do grupo · " + it.getString("label") }
+            ?: "Sem medição comparável. Mantenha a mesma cena durante o teste."
+        return "$status · frameskip ${if (skip < 0) "auto" else skip.toString()}\n$live\n\n$ranking\n\nRecentes · mais nova primeiro\n" +
+            recent.joinToString("\n") { it.getString("label") }
+    }
+
     @Synchronized fun measure(context: Context) {
         pending = context.applicationContext
         if (!paused) beginMeasurement()
@@ -60,7 +105,8 @@ object LocalPlayers {
         val context = pending ?: return
         pending = null
         measuring = context
-        result = "benchmark profile=$profile skip=$skip selected=${if (second) 2 else 1} start " + thermal(context)
+        mixed = false
+        result = revisions(context) + " epochMs=${System.currentTimeMillis()} benchmark profile=$profile skip=$skip selected=${if (second) 2 else 1} start " + deviceSample(context)
         record(result)
         baseline = (0..(if (active) 1 else 0)).map { SecondaryMelonEmulator.counters(it) }
         started = android.os.SystemClock.elapsedRealtime()
@@ -71,11 +117,29 @@ object LocalPlayers {
         val context = measuring ?: return
         measuring = null
         SecondaryMelonEmulator.benchmark(false)
-        result += " interrupted=$interrupted end " + thermal(context)
+        result += " interrupted=$interrupted end " + deviceSample(context)
+        val speeds = mutableListOf<Double>()
         baseline.forEachIndexed { id, before ->
             val summary = FrameSample()
             summary.update(before)
-            result += "\nP${id+1} " + summary.update(SecondaryMelonEmulator.counters(id))
+            val end = SecondaryMelonEmulator.counters(id)
+            mixed = mixed || changed(id,end)
+            result += "\nP${id+1} " + summary.update(end)
+            speeds.add(summary.speed * 100)
+        }
+        val valid = !interrupted && !mixed && baseline.size == (if (active) 2 else 1)
+        val label = profileName() + " · " + speeds.mapIndexed { i, speed ->
+            "P${i+1} %.1f%%".format(speed)
+        }.joinToString(" · ") + if (valid) "" else " (parcial)"
+        val group = baseline.joinToString("/") { v -> tracked.joinToString(",") { v[it].toString() } }
+        val runs = org.json.JSONArray()
+        runs.put(org.json.JSONObject().put("label",label).put("valid",valid).put("group",group)
+            .put("score",speeds.minOrNull() ?: 0.0).put("report",result))
+        val old = previous(context)
+        for (i in 0 until minOf(old.length(),7)) runs.put(old.getJSONObject(i))
+        prefs(context).edit().putString("runs",runs.toString()).apply()
+        if (!interrupted) android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(context,label,android.widget.Toast.LENGTH_LONG).show()
         }
         record("benchmark ended interrupted=$interrupted")
     }
@@ -85,8 +149,13 @@ object LocalPlayers {
             record("P2 stopped by core")
             close()
         }
-        val p1 = meters[0].update(SecondaryMelonEmulator.counters(0))
-        val p2 = if (active) meters[1].update(SecondaryMelonEmulator.counters(1)) else "off"
+        fun read(id: Int): String {
+            val data = SecondaryMelonEmulator.counters(id)
+            if (measuring != null && changed(id,data)) mixed = true
+            return meters[id].update(data)
+        }
+        val p1 = read(0)
+        val p2 = if (active) read(1) else "off"
         val now = android.os.SystemClock.elapsedRealtime()
         if (measuring != null && now-started >= 30000) finishMeasurement(false)
         if (now-memoryAt >= 5000) {
@@ -98,9 +167,11 @@ object LocalPlayers {
         return if (paused) 0f else meters[if (second) 1 else 0].fps
     }
 
-    @Synchronized fun diagnostics(): String {
+    @Synchronized fun diagnostics(context: Context): String {
+        val runs = previous(context)
+        val reports = (0 until runs.length()).joinToString("\n") { runs.getJSONObject(it).getString("report") }
         val now = android.os.SystemClock.elapsedRealtime()
-        return "Android ${android.os.Build.VERSION.SDK_INT} ${android.os.Build.MODEL} profile=$profile skip=$skip\n" +
+        return "$reports\nAndroid ${android.os.Build.VERSION.SDK_INT} ${android.os.Build.MODEL} profile=$profile skip=$skip\n" +
             "epochMs; ageMs=last frame age; presentFPS=new textures only; JIT -1 pending 0 off 1 on; SRAM 0 unloaded 1 new 2 loaded\n" +
             "cpuMs=emulator thread only; wirelessMs and paceMs included in waitMs; rasterSubmit within LCD; gpuIntervalMs=GL elapsed incl. idle, not GPU utilization\n$result\n" +
             SecondaryMelonEmulator.radioStats() + history.joinToString("\n") { (t, line) -> "sampleAgeMs=${now-t} $line" }
@@ -178,6 +249,7 @@ object LocalPlayers {
         if (!active) return
         held.toList().forEach { onInputUp(it) }
         onScreenRelease()
+        if (measuring != null) mixed = true
         second = !second
         SecondaryMelonEmulator.selectSecond(second)
         record(if (second) "P2 selected" else "P1 selected")

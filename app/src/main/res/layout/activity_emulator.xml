@@ -45,4 +45,39 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
+    <LinearLayout
+        android:id="@+id/quickTools"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:orientation="horizontal"
+        android:layoutDirection="ltr"
+        android:background="#DB17202A"
+        android:visibility="gone"
+        app:layout_constraintRight_toRightOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+        <TextView
+            android:id="@+id/quickPlayer"
+            android:layout_width="48dp"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:textColor="#FFFFFF"
+            android:text="P2"
+            android:focusable="true"
+            android:contentDescription="Alternar jogador"/>
+        <ImageButton
+            android:id="@+id/quickSpeed"
+            android:layout_width="48dp"
+            android:layout_height="match_parent"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_media_ff"
+            android:contentDescription="Avanço rápido"/>
+        <ImageButton
+            android:id="@+id/quickSettings"
+            android:layout_width="48dp"
+            android:layout_height="match_parent"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_settings"
+            android:contentDescription="Configurações e desempenho"/>
+    </LinearLayout>
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -219,6 +219,7 @@ class EmulatorActivity : AppCompatActivity() {
             binding.viewLayoutControls.setLayoutComponentToggleState(LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, fastForwardEnabled)
             presentation?.layoutView?.setLayoutComponentToggleState(LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, fastForwardEnabled)
             MelonEmulator.setFastForwardEnabled(fastForwardEnabled)
+            refreshTools()
         }
 
         override fun onMicrophonePressed() {
@@ -293,11 +294,29 @@ class EmulatorActivity : AppCompatActivity() {
         binding = ActivityEmulatorBinding.inflate(layoutInflater)
         supportRequestWindowFeature(Window.FEATURE_NO_TITLE)
         setContentView(binding.root)
+        binding.quickSettings.setOnClickListener { quickSettings() }
+        binding.quickSpeed.setOnClickListener {
+            frontendInputHandler.onFastForwardPressed()
+            if (frontendInputHandler.fastForwardEnabled && LocalPlayers.paired())
+                Toast.makeText(this, "Rádios conectados · limite de 60 FPS", Toast.LENGTH_SHORT).show()
+        }
+        binding.quickPlayer.setOnClickListener {
+            if (LocalPlayers.active) {
+                LocalPlayers.switchPlayer()
+                refreshTools()
+            }
+        }
         setupFullscreen()
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
             val insets = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            binding.quickTools.updateLayoutParams<ConstraintLayout.LayoutParams> {
+                topMargin = insets.top
+                rightMargin = insets.right
+            }
+            toolTop = insets.top
+            toolRight = insets.right
             binding.textFps.updateLayoutParams<ConstraintLayout.LayoutParams> {
-                setMargins(insets.left, insets.top, insets.right, insets.bottom)
+                setMargins(insets.left, insets.top + toolHeight, insets.right, insets.bottom)
             }
 
             val uiInsets = Insets(insets.left, insets.top, insets.right, insets.bottom)
@@ -547,6 +566,8 @@ class EmulatorActivity : AppCompatActivity() {
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.CREATED) {
                 viewModel.emulatorState.collectLatest {
+                    binding.quickTools.isVisible = it.isRunning()
+                    if (it.isRunning()) refreshTools()
                     when (it) {
                         is EmulatorState.Uninitialized -> {
                             binding.viewLayoutControls.isInvisible = true
@@ -802,7 +823,7 @@ class EmulatorActivity : AppCompatActivity() {
         if (layoutConfiguration != null) {
             setLayoutOrientation(layoutConfiguration.layoutOrientation)
             with(binding.viewLayoutControls) {
-                instantiateLayout(layoutConfiguration, LayoutTarget.MAIN_SCREEN)
+                instantiateLayout(reserveTools(layoutConfiguration), LayoutTarget.MAIN_SCREEN)
                 setLayoutComponentToggleState(LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE, frontendInputHandler.fastForwardEnabled)
                 setLayoutComponentToggleState(LayoutComponent.BUTTON_MICROPHONE_TOGGLE, frontendInputHandler.microphoneEnabled)
             }
@@ -868,7 +889,7 @@ class EmulatorActivity : AppCompatActivity() {
                 if (uri != null) withContext(Dispatchers.IO) {
                     val revisions = runCatching { assets.open("build-revisions.txt").bufferedReader().use { it.readText() } }
                         .getOrDefault("local build\n")
-                    val report = revisions + LocalPlayers.diagnostics()
+                    val report = revisions + LocalPlayers.diagnostics(applicationContext)
                     checkNotNull(contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use { it.write(report) }
                 }
             } catch (cancel: CancellationException) {
@@ -882,6 +903,7 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun finishPlayerPicker() {
+        refreshTools()
         activeOverlays.removeActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !activeOverlays.hasActiveOverlays())
             viewModel.resumeEmulator()
@@ -983,6 +1005,67 @@ class EmulatorActivity : AppCompatActivity() {
         }
     }
 
+    private var toolTop = 0
+    private var toolRight = 0
+    private val toolHeight get() = (48 * resources.displayMetrics.density + 0.5f).toInt()
+
+    // Only transform runtime coordinates. Touch and renderer share this same layout.
+    private fun reserveTools(config: RuntimeInputLayoutConfiguration): RuntimeInputLayoutConfiguration {
+        val screen = config.layout.mainScreenLayout
+        val parts = screen.components?.takeIf { it.isNotEmpty() } ?: return config
+        val w = binding.viewLayoutControls.width
+        val h = binding.viewLayoutControls.height
+        val top = toolTop + toolHeight
+        if (w <= 0 || h <= top || parts.none {
+                it.rect.right > w - toolRight - 3*toolHeight && it.rect.y < top
+            }) return config
+        val y = parts.minOf { it.rect.y }
+        val bottom = parts.maxOf { it.rect.bottom }
+        val scale = ((h-top).toFloat() / (bottom-y).coerceAtLeast(1)).coerceAtMost(1f)
+        val fitted = parts.map { part ->
+            val r = part.rect
+            part.copy(rect = r.copy(
+                x = (w/2 + (r.x-w/2)*scale).toInt(),
+                y = top + ((r.y-y)*scale).toInt(),
+                width = (r.width*scale).toInt(), height = (r.height*scale).toInt()
+            ))
+        }
+        return config.copy(layout = config.layout.copy(mainScreenLayout = screen.copy(components = fitted)))
+    }
+
+    private fun refreshTools() {
+        binding.quickPlayer.isVisible = LocalPlayers.active
+        binding.quickPlayer.text = if (LocalPlayers.second) "P1" else "P2"
+        binding.quickSpeed.setColorFilter(if (frontendInputHandler.fastForwardEnabled) 0xff52ebbf.toInt() else -1)
+    }
+
+    private fun quickSettings() {
+        if (!viewModel.emulatorState.value.isRunning() || activeOverlays.hasActiveOverlays()) return
+        val items = arrayOf("Perfis de desempenho e frameskip", "Configurações · JIT, renderizador e avanço rápido",
+            "Medir por 30 segundos", "Resultados e configuração ativa", "Exportar diagnóstico TXT")
+        AlertDialog.Builder(this).setTitle("Emulador · " + LocalPlayers.profileName())
+            .setItems(items) { _, index ->
+                when (index) {
+                    0 -> performanceOptions()
+                    1 -> AlertDialog.Builder(this)
+                        .setTitle("Configurações do emulador")
+                        .setMessage("Os dois jogadores serão pausados juntos. Salve antes de reiniciar para aplicar o JIT ou mudanças de renderizador. Evite mudar durante trocas e batalhas.")
+                        .setPositiveButton("Abrir") { _, _ -> settingsLauncher.launch(Intent(this, SettingsActivity::class.java)) }
+                        .setNegativeButton("Cancelar", null).show()
+                    2 -> {
+                        LocalPlayers.measure(applicationContext)
+                        Toast.makeText(this, "Medição iniciada · mantenha o jogo aberto por 30 s", Toast.LENGTH_LONG).show()
+                    }
+                    3 -> AlertDialog.Builder(this).setTitle("Desempenho")
+                        .setMessage(LocalPlayers.summary(applicationContext)).setPositiveButton("Fechar", null).show()
+                    4 -> {
+                        activeOverlays.addActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
+                        exportStats.launch("melonDS.txt")
+                    }
+                }
+            }.show()
+    }
+
     private fun performanceOptions() {
         activeOverlays.addActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
         val choices = arrayOf("Equilibrado · resolução configurada", "Desempenho máximo · 1×", "Multiplayer · 1× adaptativo", "Frameskip · automático", "Frameskip · desligado", "Frameskip · 1", "Frameskip · 2", "Frameskip · 3", "Economia · 1× e apresentação alternada", "Medir por 30 s · exportar no diagnóstico")
@@ -1029,6 +1112,7 @@ class EmulatorActivity : AppCompatActivity() {
                         playerPicker.launch(arrayOf("*/*"))
                     } else {
                         if (which == pauseMenu.options.size) LocalPlayers.switchPlayer() else LocalPlayers.close()
+                        refreshTools()
                         viewModel.resumeEmulator()
                     }
                 }
