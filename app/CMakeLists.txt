@@ -81,7 +81,12 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
         set(ARM64_OPT -O3)
     endif()
     foreach(target core melonDS-android-frontend net-utils)
-        target_compile_options(${target} PRIVATE "$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:C,CXX>>:${ARM64_OPT}>")
+        if(ARM64_O3)
+            # AGP may select RelWithDebInfo for the release APK.
+            target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:C,CXX>:${ARM64_OPT}>")
+        else()
+            target_compile_options(${target} PRIVATE "$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:C,CXX>>:${ARM64_OPT}>")
+        endif()
     endforeach()
 endif()
 
