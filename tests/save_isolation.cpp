@@ -40,7 +40,7 @@ int main() {
     const auto one = dir/"primary.sav", two = dir/"secondary.sav";
     u8 a[]={'A'}, b[]={'B'};
     {
-        SaveManager first(one.string()), second(two.string(),true);
+        SaveManager first(one.string(),true,0), second(two.string(),true);
         first.RequestFlush(a,1,0,1);
         assert(first.FlushAndVerify(a,1));
         assert(!first.FlushAndVerify(b,1));
@@ -61,6 +61,16 @@ int main() {
         std::filesystem::remove_all(tmp);
         second.FlushSecondaryBuffer();
         assert(!second.NeedsFlush() && std::ifstream(two).get()=='A');
+    }
+    for (int i=0;i<20;++i) {
+        SaveManager primary(one.string(),true,0);
+        SaveManager secondary(two.string(),true,1);
+        std::thread peer([&]{ secondary.RequestFlush(b,1,0,1); assert(secondary.FlushAndVerify(b,1)); });
+        primary.RequestFlush(a,1,0,1);
+        assert(primary.FlushAndVerify(a,1));
+        peer.join();
+        assert(!std::filesystem::exists(one.string()+".tmp"));
+        assert(!std::filesystem::exists(two.string()+".tmp"));
     }
     std::filesystem::remove_all(dir);
 }

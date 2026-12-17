@@ -54,6 +54,13 @@ namespace MelonDSAndroid
         return instances[instanceId];
     }
 
+    std::vector<u8> snapshotPrimary(bool gba)
+    {
+        auto instance = getInstance(0);
+        if (!instance) return {};
+        return instance->snapshotPrimary(gba);
+    }
+
     std::vector<u8> snapshotSRAM(int id, u32 code)
     {
         auto instance = getInstance(id);

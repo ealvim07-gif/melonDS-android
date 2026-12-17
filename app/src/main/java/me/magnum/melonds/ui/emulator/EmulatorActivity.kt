@@ -939,12 +939,74 @@ class EmulatorActivity : AppCompatActivity() {
         finishPlayerPicker()
     }
 
+    private fun launchBackup(pair: Boolean, gba: Boolean) {
+        if (LocalPlayers.paired()) {
+            Toast.makeText(this, "Saia da comunicação local antes de exportar.", Toast.LENGTH_LONG).show()
+            return
+        }
+        activeOverlays.addActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
+        viewModel.pauseEmulator(false)
+        when {
+            pair && gba -> exportAll.launch("DS-e-GBA.zip")
+            pair -> exportDs.launch("Jogadores-DS.zip")
+            gba -> exportGba.launch("GBA.sav")
+            else -> exportPrimary.launch("Player1.sav")
+        }
+    }
+
+    private fun saveCenter() {
+        if (viewModel.emulatorState.value !is EmulatorState.RunningRom) return
+        val options = mutableListOf("Exportar Player 1", "Exportar GBA", "Backup ZIP · jogadores DS ativos", "Backup ZIP · DS ativos + GBA")
+        if (LocalPlayers.active) options.add("Exportar Player 2")
+        options.add("Como importar ou restaurar")
+        AlertDialog.Builder(this).setTitle("Saves internos · salve no jogo antes")
+            .setItems(options.toTypedArray()) { _, i ->
+                when {
+                    i == options.lastIndex -> AlertDialog.Builder(this).setTitle("Restaurar progresso")
+                        .setMessage("Extraia o ZIP. Na engrenagem da ROM, escolha Importar save para P1 ou Pal Park para GBA. Para P2, abra a ROM secundária e escolha Importar. Use o jogo e a versão correspondentes. A pasta padrão só localiza arquivos com o nome esperado.")
+                        .setPositiveButton("Fechar", null).show()
+                    i == 4 -> {
+                        if (LocalPlayers.paired()) Toast.makeText(this, "Saia da comunicação local primeiro.", Toast.LENGTH_LONG).show()
+                        else {
+                            activeOverlays.addActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
+                            viewModel.pauseEmulator(false)
+                            exportPlayer.launch("Player2.sav")
+                        }
+                    }
+                    else -> launchBackup(i >= 2, i == 1 || i == 3)
+                }
+            }.show()
+    }
+
+    private fun saveResult(uri: android.net.Uri?, pair: Boolean, gba: Boolean) {
+        lifecycleScope.launch {
+            try {
+                if (uri != null) {
+                    val names = withContext(Dispatchers.IO) {
+                        val files = LocalPlayers.backup(pair, gba)
+                        me.magnum.melonds.VerifiedBackup.write(contentResolver, uri, files, pair)
+                        files.keys.joinToString()
+                    }
+                    Toast.makeText(this@EmulatorActivity, "Exportação verificada · $names", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                Toast.makeText(this@EmulatorActivity, "Backup não confirmado. Confira os saves ativos e o destino. Descarte o arquivo incompleto.", Toast.LENGTH_LONG).show()
+            } finally { finishPlayerPicker() }
+        }
+    }
+
+    private val exportPrimary = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { saveResult(it, false, false) }
+    private val exportGba = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { saveResult(it, false, true) }
+    private val exportDs = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { saveResult(it, true, false) }
+    private val exportAll = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { saveResult(it, true, true) }
+
     private val exportPlayer = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { dest ->
         lifecycleScope.launch {
             try {
                 if (dest != null) withContext(Dispatchers.IO) {
                     val bytes = LocalPlayers.exportSave()
-                    checkNotNull(contentResolver.openOutputStream(dest, "wt")).use { it.write(bytes) }
+                    me.magnum.melonds.VerifiedBackup.write(contentResolver, dest, mapOf("Player2.sav" to bytes), false)
                 }
                 finishPlayerPicker()
             } catch (e: CancellationException) { throw e }
@@ -1103,7 +1165,7 @@ class EmulatorActivity : AppCompatActivity() {
     private fun quickSettings() {
         if (!viewModel.emulatorState.value.isRunning() || activeOverlays.hasActiveOverlays()) return
         val items = arrayOf("Perfis de desempenho e frameskip", "Configurações · JIT, renderizador e avanço rápido",
-            "Medir por 30 segundos", "Resultados e configuração ativa", "Exportar diagnóstico TXT", "Menu circular do jogo", "Avanço rápido · P1 ${speedLabel(0)} / P2 ${speedLabel(1)}")
+            "Medir por 30 segundos", "Resultados e configuração ativa", "Exportar diagnóstico TXT", "Menu circular do jogo", "Avanço rápido · P1 ${speedLabel(0)} / P2 ${speedLabel(1)}", "Central de saves e backups")
         AlertDialog.Builder(this).setTitle("Emulador · " + LocalPlayers.profileName())
             .setItems(items) { _, index ->
                 when (index) {
@@ -1119,6 +1181,7 @@ class EmulatorActivity : AppCompatActivity() {
                     }
                     3 -> AlertDialog.Builder(this).setTitle("Desempenho")
                         .setMessage(LocalPlayers.summary(applicationContext)).setPositiveButton("Fechar", null).show()
+                    7 -> saveCenter()
                     6 -> speedOptions()
                     5 -> viewModel.pauseEmulator(true)
                     4 -> {

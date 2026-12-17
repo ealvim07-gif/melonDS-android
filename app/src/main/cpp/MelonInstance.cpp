@@ -140,7 +140,12 @@ bool MelonInstance::loadRom(std::string romPath, std::string sramPath)
         return false;
     }
 
-    sramFileLength = (u32) Platform::FileLength(sramFile);
+    const auto rawSize = Platform::FileLength(sramFile);
+    if (rawSize > 64ULL * 1024 * 1024) {
+        CloseFile(sramFile);
+        return false;
+    }
+    sramFileLength = static_cast<u32>(rawSize);
 
     FileRewind(sramFile);
     sramData = std::make_unique<u8[]>(sramFileLength);
@@ -167,7 +172,7 @@ bool MelonInstance::loadRom(std::string romPath, std::string sramPath)
     }
 
     nds->SetNDSCart(std::move(cart));
-    ndsSave = std::make_unique<SaveManager>(sramPath, instanceId == 1, instanceId);
+    ndsSave = std::make_unique<SaveManager>(sramPath, instanceId == 1 || (!sramPath.empty() && sramPath.front() == '/'), instanceId);
     SessionMeter::player[instanceId].loaded = sramFileLength ? 2 : 1;
 
     return true;
@@ -625,6 +630,21 @@ void MelonInstance::updateConfiguration(std::shared_ptr<EmulatorConfiguration> n
 
     currentConfiguration = newConfiguration;
     isRenderConfigurationDirty = true;
+}
+
+std::vector<u8> MelonInstance::snapshotPrimary(bool gba)
+{
+    if (!gba) {
+        auto* cart = nds->GetNDSCart();
+        if (!cart) return {};
+        return snapshotSRAM(cart->GetHeader().GameCodeAsU32());
+    }
+    auto* cart = nds->GetGBACart();
+    if (!cart || !gbaSave || !cart->GetSaveMemoryLength()) return {};
+    auto* data = cart->GetSaveMemory();
+    const auto size = cart->GetSaveMemoryLength();
+    if (!data || size > 131088 || !gbaSave->FlushAndVerify(data, size)) return {};
+    return std::vector<u8>(data, data + size);
 }
 
 std::vector<u8> MelonInstance::snapshotSRAM(u32 code)

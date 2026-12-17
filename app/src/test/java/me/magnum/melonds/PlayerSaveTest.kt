@@ -6,6 +6,28 @@ import java.io.File
 import java.nio.file.Files
 
 class PlayerSaveTest {
+    @Test fun portableBackups() {
+        val data = mapOf("Player1.sav" to byteArrayOf(1,2), "Player2.sav" to byteArrayOf(3,4), "GBA.sav" to byteArrayOf(5,6))
+        val output = java.io.ByteArrayOutputStream()
+        VerifiedBackup.encode(output, data, true)
+        val restored = mutableMapOf<String, ByteArray>()
+        java.util.zip.ZipInputStream(output.toByteArray().inputStream()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                restored[entry.name] = zip.readBytes()
+            }
+        }
+        val manifest = String(restored.getValue("manifest.txt"))
+        assertEquals(data.keys + "manifest.txt", restored.keys)
+        for ((name, bytes) in data) {
+            assertArrayEquals(bytes, restored[name])
+            val hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            assertTrue(manifest.contains("$hash 2 $name"))
+        }
+        assertTrue(runCatching { VerifiedBackup.encode(output, mapOf("../bad" to byteArrayOf(1)), true) }.isFailure)
+        assertTrue(runCatching { VerifiedBackup.encode(output, emptyMap(), true) }.isFailure)
+    }
+
     @Test fun gbaSaveFormats() {
         for (code in listOf("BPEE","AXVE","AXPE","BPRE","BPGJ")) {
             assertTrue(gbaSaveSizeAllowed(code, 131072))

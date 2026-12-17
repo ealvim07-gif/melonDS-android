@@ -221,6 +221,15 @@ object LocalPlayers {
 
     private var currentCode = 0
 
+    @Synchronized fun backup(includePair: Boolean, gba: Boolean): Map<String, ByteArray> {
+        check(paused && !paired() && SecondaryMelonEmulator.awaitPrimaryPause())
+        val files = linkedMapOf<String, ByteArray>()
+        if (!gba || includePair) files["Player1.sav"] = checkNotNull(SecondaryMelonEmulator.snapshotPrimary(false))
+        if (includePair && active) files["Player2.sav"] = exportSave()
+        if (gba) files["GBA.sav"] = checkNotNull(SecondaryMelonEmulator.snapshotPrimary(true))
+        return files
+    }
+
     @Synchronized fun exportSave(): ByteArray {
         check(active && SecondaryMelonEmulator.awaitPrimaryPause())
         return checkNotNull(SecondaryMelonEmulator.snapshot(1, currentCode))

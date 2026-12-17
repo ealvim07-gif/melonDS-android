@@ -89,7 +89,7 @@ internal fun GbaSlotItems(rom: Rom, model: RomGbaSlotConfigUiModel, update: (Rom
                 check(store.owns(save))
                 val bytes = requireNotNull(resolver.openInputStream(save)).use { it.readBytes() }
                 check(bytes.size in 512..131088)
-                requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                me.magnum.melonds.VerifiedBackup.write(resolver, uri, mapOf("GBA.sav" to bytes), false)
             }
             message("Save de GBA exportado.")
         }

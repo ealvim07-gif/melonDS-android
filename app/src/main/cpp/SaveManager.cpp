@@ -22,6 +22,7 @@
 #include "SaveManager.h"
 #include "SessionMeter.h"
 #include <cstdio>
+#include <unistd.h>
 #include <cstring>
 #include "Platform.h"
 
@@ -188,6 +189,11 @@ void SaveManager::FlushSecondaryBuffer(u8* dst, u32 dstLength)
         if (f)
         {
             complete = FileWrite(SecondaryBuffer.get(), SecondaryBufferLength, 1, f) == 1;
+            if (complete && AtomicSave) {
+                // PlatformAndroid and the host harness both wrap stdio FILEs.
+                auto* stream = reinterpret_cast<FILE*>(f);
+                complete = fflush(stream) == 0 && fsync(fileno(stream)) == 0;
+            }
             complete = CloseFile(f) && complete;
         }
         if (complete && AtomicSave)

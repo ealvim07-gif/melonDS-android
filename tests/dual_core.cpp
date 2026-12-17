@@ -15,6 +15,7 @@
 
 using namespace melonDS;
 static LocalMP* linkMP;
+static unsigned flashWrites=0;
 static bool radio[2]{};
 namespace melonDS::Platform {
 #include "PlatformSync.inc"
@@ -56,7 +57,10 @@ u64 FileWrite(const void* data, u64 size, u64 count, FileHandle* file) { return 
 u64 FileWriteFormatted(FileHandle* file, const char* fmt, ...) { return {}; }
 u64 FileLength(FileHandle* file) { return {}; }
 void WriteNDSSave(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen, void* userdata) { }
-void WriteGBASave(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen, void* userdata) { }
+void WriteGBASave(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen, void* userdata) {
+    assert(savelen==131072 && writelen==1 && savedata[writeoffset]==0x73);
+    ++flashWrites;
+}
 void WriteFirmware(const Firmware& firmware, u32 writeoffset, u32 writelen, void* userdata) { }
 void WriteDateTime(int year, int month, int day, int hour, int minute, int second, void* userdata) { }
 int Net_SendPacket(u8* data, int len, void* userdata) { return {}; }
@@ -260,15 +264,20 @@ static void verifyGbaSlot() {
         ds->SetGBACart(std::move(cart));
         assert(ds->RunFrame() == 263);
         auto* gba = ds->GetGBACart();
-        assert(gba && gba->ROMRead(0xac) == 0x4554);
+        ds->ExMemCnt[0] &= ~0x80;
+        assert(gba && ds->ARM9Read16(0x080000ac)==0x4554);
+        ds->ExMemCnt[0] |= 0x80;
+        assert(ds->ARM9Read16(0x080000ac)==0);
+        assert(ds->ARM7Read16(0x080000ac)==0x4554);
+        ds->ExMemCnt[0] &= ~0x80;
         assert(gba->GetSaveMemoryLength() == (withSave ? save.size() : 0));
         if (withSave) {
-            assert(gba->SRAMRead(42) == 0x37);
-            gba->SRAMWrite(0x5555, 0xaa);
-            gba->SRAMWrite(0x2aaa, 0x55);
-            gba->SRAMWrite(0x5555, 0xa0);
-            gba->SRAMWrite(43, 0x73);
-            assert(gba->SRAMRead(43) == 0x73 && save[43] == 0xff);
+            assert(ds->ARM9Read8(0x0a000000+42) == 0x37);
+            ds->ARM9Write8(0x0a000000+0x5555, 0xaa);
+            ds->ARM9Write8(0x0a000000+0x2aaa, 0x55);
+            ds->ARM9Write8(0x0a000000+0x5555, 0xa0);
+            ds->ARM9Write8(0x0a000000+43, 0x73);
+            assert(ds->ARM9Read8(0x0a000000+43) == 0x73 && save[43] == 0xff);
         }
         ds->SetGBACart(nullptr);
         assert(!ds->GetGBACart());
@@ -280,6 +289,7 @@ int main() {
     LocalMP mp;
     linkMP=&mp;
     verifyGbaSlot();
+    assert(flashWrites == 1);
     verifyObjects();
     for(bool threaded:{false,true}) {
         verifyDisplay(threaded);

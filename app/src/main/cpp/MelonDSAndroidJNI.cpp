@@ -156,10 +156,9 @@ Java_me_magnum_melonds_MelonEmulator_setupAchievements(JNIEnv* env, jobject thiz
     {
         jboolean isStringCopy;
         const char* richPresenceString = env->GetStringUTFChars(richPresenceScript, &isStringCopy);
+        if (!richPresenceString) return;
         richPresence = richPresenceString;
-
-        if (isStringCopy)
-            env->ReleaseStringUTFChars(richPresenceScript, richPresenceString);
+        env->ReleaseStringUTFChars(richPresenceScript, richPresenceString);
     }
 
     MelonDSAndroid::setupAchievements(internalAchievements, internalLeaderboards, richPresence);
@@ -366,8 +365,10 @@ Java_me_magnum_melonds_MelonEmulator_resetEmulation(JNIEnv* env, jobject thiz) {
         }
 
         // Make sure that the thread is really paused to avoid data corruption
-        while (!isThreadReallyPaused);
-        MelonDSAndroid::reset();
+        if (Java_me_magnum_melonds_SecondaryMelonEmulator_awaitPrimaryPause(env, thiz))
+            MelonDSAndroid::reset();
+        else
+            ++SessionMeter::player[0].jni;
         Java_me_magnum_melonds_MelonEmulator_resumeEmulation(env, thiz);
     } else {
         // If the emulation is stopping, just ignore it
@@ -379,14 +380,20 @@ JNIEXPORT jboolean JNICALL
 Java_me_magnum_melonds_MelonEmulator_saveStateInternal(JNIEnv* env, jobject thiz, jstring path)
 {
     const char* saveStatePath = path == nullptr ? nullptr : env->GetStringUTFChars(path, JNI_FALSE);
-    return MelonDSAndroid::saveState(saveStatePath);
+    if (!saveStatePath) return JNI_FALSE;
+    const auto success = MelonDSAndroid::saveState(saveStatePath);
+    env->ReleaseStringUTFChars(path, saveStatePath);
+    return success;
 }
 
 JNIEXPORT jboolean JNICALL
 Java_me_magnum_melonds_MelonEmulator_loadStateInternal(JNIEnv* env, jobject thiz, jstring path)
 {
     const char* saveStatePath = path == nullptr ? nullptr : env->GetStringUTFChars(path, JNI_FALSE);
-    return MelonDSAndroid::loadState(saveStatePath);
+    if (!saveStatePath) return JNI_FALSE;
+    const auto success = MelonDSAndroid::loadState(saveStatePath);
+    env->ReleaseStringUTFChars(path, saveStatePath);
+    return success;
 }
 
 JNIEXPORT jboolean JNICALL
@@ -414,7 +421,11 @@ Java_me_magnum_melonds_MelonEmulator_loadRewindState(JNIEnv* env, jobject thiz, 
         jint frame = (int) env->GetIntField(rewindSaveState, frameField);
 
         // Make sure that the thread is really paused to avoid data corruption
-        while (!isThreadReallyPaused);
+        if (!Java_me_magnum_melonds_SecondaryMelonEmulator_awaitPrimaryPause(env, thiz)) {
+            ++SessionMeter::player[0].jni;
+            if (!wasPaused) Java_me_magnum_melonds_MelonEmulator_resumeEmulation(env, thiz);
+            return JNI_FALSE;
+        }
 
         melonDS::RewindSaveState state = melonDS::RewindSaveState {
             .buffer = (u8*) env->GetDirectBufferAddress(buffer),

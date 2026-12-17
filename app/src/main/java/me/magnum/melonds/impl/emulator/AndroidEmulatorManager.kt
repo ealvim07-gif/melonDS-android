@@ -121,7 +121,8 @@ class AndroidEmulatorManager(
 
             val loadResult = MelonEmulator.loadRom(
                 romUri = romUri,
-                sramUri = sram,
+                sramUri = if (sram.scheme == "file" && sram.path?.startsWith(context.filesDir.path + "/player1/") == true)
+                    Uri.parse(requireNotNull(sram.path)) else sram,
                 gbaSlotType = gbaSlotType,
                 gbaRomUri = (gbaSlotRomConfig as? RomGbaSlotConfig.GbaRom)?.romPath,
                 gbaSramUri = gbaSave

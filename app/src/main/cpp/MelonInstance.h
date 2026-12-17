@@ -60,6 +60,7 @@ public:
     Frame* getPresentationFrame(std::optional<std::chrono::time_point<std::chrono::steady_clock>> deadline);
 
     void updateConfiguration(std::shared_ptr<EmulatorConfiguration> newConfiguration);
+    std::vector<u8> snapshotPrimary(bool gba);
     std::vector<u8> snapshotSRAM(u32 code);
     void requestNdsSaveWrite(const u8* saveData, u32 saveLength, u32 writeOffset, u32 writeLength);
     void requestGbaSaveWrite(const u8* saveData, u32 saveLength, u32 writeOffset, u32 writeLength);

@@ -164,6 +164,17 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_saveSize(JNIEnv*, jobject, jint co
     return 0;
 }
 
+// Called by LocalPlayers after the primary worker acknowledges pause.
+JNIEXPORT jbyteArray JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_snapshotPrimary(JNIEnv* env, jobject, jboolean gba)
+{
+    auto bytes = MelonDSAndroid::snapshotPrimary(gba);
+    if (bytes.empty()) return nullptr;
+    auto result = env->NewByteArray(bytes.size());
+    if (result) env->SetByteArrayRegion(result, 0, bytes.size(), reinterpret_cast<const jbyte*>(bytes.data()));
+    return result;
+}
+
 JNIEXPORT jbyteArray JNICALL
 Java_me_magnum_melonds_SecondaryMelonEmulator_snapshot(JNIEnv* env, jobject, jint id, jint code)
 {

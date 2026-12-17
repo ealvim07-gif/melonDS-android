@@ -23,7 +23,7 @@ internal fun SaveImportItem(rom: Rom) {
     var busy by remember { mutableStateOf(false) }
     var status by remember(store) { mutableStateOf("") }
     fun refresh() {
-        status = runCatching { if (store.active() == null) "Pasta padrão" else "Cópia interna" }
+        status = runCatching { if (store.active() == null) "Pasta padrão" else "Cópia interna · ${store.active()?.length()} bytes" }
             .getOrDefault("Cópia indisponível")
     }
     LaunchedEffect(store) { refresh() }
@@ -63,6 +63,28 @@ internal fun SaveImportItem(rom: Rom) {
                 .setPositiveButton("Importar cópia") { _, _ -> update { store.importCopy(uri) } }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
+    }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null && !busy) {
+            busy = true
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val source = checkNotNull(store.active())
+                        require(source.length() in 1L..67108864L)
+                        me.magnum.melonds.VerifiedBackup.write(context.contentResolver, uri,
+                            mapOf("Player1.sav" to source.readBytes()), false)
+                    }
+                    notifyUser("Cópia de P1 exportada e verificada.")
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { notifyUser("Exportação não confirmada. Mantenha o original.") }
+                finally { busy = false }
+            }
+        }
+    }
+    if (status.startsWith("Cópia interna")) {
+        ActionLauncherItem(name = "Exportar save importado de P1", value = status,
+            enabled = !busy, onLaunchAction = { export.launch("Player1.sav") })
     }
     ActionLauncherItem(
         name = "Player 1 · Importar save (.sav ou .srm)",

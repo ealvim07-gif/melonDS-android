@@ -34,6 +34,7 @@ namespace MelonDSAndroid {
     extern std::string internalFilesDir;
     extern std::shared_ptr<MelonEventMessenger> eventMessenger;
 
+    std::vector<u8> snapshotPrimary(bool gba);
     std::vector<u8> snapshotSRAM(int id, u32 code);
     extern void setConfiguration(EmulatorConfiguration emulatorConfiguration);
     extern void setup(AndroidCameraHandler* androidCameraHandler, std::shared_ptr<MelonEventMessenger> androidEventMessenger, u32* screenshotBufferPointer, int instanceId);

@@ -34,6 +34,7 @@ object SecondaryMelonEmulator {
     external fun benchmark(start: Boolean)
     external fun performance(profile: Int, skip: Int)
     external fun saveSize(code: Int): Int
+    external fun snapshotPrimary(gba: Boolean): ByteArray?
     external fun snapshot(id: Int, code: Int): ByteArray?
     external fun selectSecond(value: Boolean)
     external fun wasStopped(): Boolean
