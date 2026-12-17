@@ -6,7 +6,15 @@ on:
       - develop
       - mp/dual-session
       - perf/dual-core
+      - rc/1.0
+    paths-ignore:
+      - '**.md'
   workflow_dispatch:
+    inputs:
+      compare:
+        type: boolean
+        description: Build all legacy comparison variants
+        default: false
 
 permissions:
   contents: read
@@ -48,12 +56,27 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "ndk;28.0.13004108" "cmake;3.22.1"
 
+      - name: Build and validate single ARM64 RC preview
+        if: github.ref == 'refs/heads/rc/1.0'
+        env:
+          MODE: O3-ThinLTO-rc
+        run: bash tests/arm64-variant.sh
+      - name: Upload RC preview
+        if: github.ref == 'refs/heads/rc/1.0'
+        uses: actions/upload-artifact@v4
+        with:
+          name: melonDS-1.0-RC-ARM64-preview
+          path: verified/O3-ThinLTO-rc/*
+          if-no-files-found: error
+          retention-days: 14
       - name: Build and validate ARM64 O2-ThinLTO
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         env:
           MODE: O2-ThinLTO
         run: bash tests/arm64-variant.sh
 
       - name: Upload O2-ThinLTO
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         uses: actions/upload-artifact@v4
         with:
           name: melonDS-arm64-O2-ThinLTO
@@ -61,11 +84,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Build and validate ARM64 O2-ThinLTO-isolated
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         env:
           MODE: O2-ThinLTO-isolated
         run: bash tests/arm64-variant.sh
 
       - name: Upload O2-ThinLTO-isolated
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         uses: actions/upload-artifact@v4
         with:
           name: melonDS-arm64-O2-ThinLTO-isolated
@@ -73,11 +98,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Build and validate ARM64 O2-ThinLTO-pad
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         env:
           MODE: O2-ThinLTO-pad
         run: bash tests/arm64-variant.sh
 
       - name: Upload O2-ThinLTO-pad
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         uses: actions/upload-artifact@v4
         with:
           name: melonDS-arm64-O2-ThinLTO-pad
@@ -85,11 +112,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Build and validate ARM64 O3-ThinLTO
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         env:
           MODE: O3-ThinLTO
         run: bash tests/arm64-variant.sh
 
       - name: Upload O3-ThinLTO
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         uses: actions/upload-artifact@v4
         with:
           name: melonDS-arm64-O3-ThinLTO
@@ -97,11 +126,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Build and validate ARM64 O3-ThinLTO-isolated
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         env:
           MODE: O3-ThinLTO-isolated
         run: bash tests/arm64-variant.sh
 
       - name: Upload O3-ThinLTO-isolated
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         uses: actions/upload-artifact@v4
         with:
           name: melonDS-arm64-O3-ThinLTO-isolated
@@ -109,11 +140,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Build and validate ARM64 O3-ThinLTO-speed
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         env:
           MODE: O3-ThinLTO-speed
         run: bash tests/arm64-variant.sh
 
       - name: Upload O3-ThinLTO-speed
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         uses: actions/upload-artifact@v4
         with:
           name: melonDS-arm64-O3-ThinLTO-speed
@@ -121,11 +154,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Build and validate ARM64 O3-ThinLTO-turbo
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         env:
           MODE: O3-ThinLTO-turbo
         run: bash tests/arm64-variant.sh
 
       - name: Upload O3-ThinLTO-turbo
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         uses: actions/upload-artifact@v4
         with:
           name: melonDS-arm64-O3-ThinLTO-turbo
@@ -133,11 +168,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Build and validate ARM64 O3-ThinLTO-slot2
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         env:
           MODE: O3-ThinLTO-slot2
         run: bash tests/arm64-variant.sh
 
       - name: Upload O3-ThinLTO-slot2
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         uses: actions/upload-artifact@v4
         with:
           name: melonDS-arm64-O3-ThinLTO-slot2
@@ -145,11 +182,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Build and validate ARM64 O2
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         env:
           MODE: O2
         run: bash tests/arm64-variant.sh
 
       - name: Upload O2
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         uses: actions/upload-artifact@v4
         with:
           name: melonDS-arm64-O2
@@ -157,11 +196,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Build and validate ARM64 O2-isolated
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         env:
           MODE: O2-isolated
         run: bash tests/arm64-variant.sh
 
       - name: Upload O2-isolated
+        if: github.ref != 'refs/heads/rc/1.0' || inputs.compare
         uses: actions/upload-artifact@v4
         with:
           name: melonDS-arm64-O2-isolated

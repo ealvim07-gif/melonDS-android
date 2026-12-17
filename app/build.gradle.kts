@@ -11,6 +11,7 @@ plugins {
     alias(libs.plugins.room)
 }
 
+val rcNumber = providers.gradleProperty("rcNumber").orNull?.toInt()
 val slotPreview = providers.gradleProperty("slotPreview").orNull == "true"
 val turboPreview = providers.gradleProperty("turboPreview").orNull == "true"
 val speedPreview = providers.gradleProperty("speedPreview").orNull == "true"
@@ -41,8 +42,8 @@ android {
         applicationId = "me.magnum.melonds"
         minSdk = AppConfig.minSdkVersion
         targetSdk = AppConfig.targetSdkVersion
-        versionCode = AppConfig.versionCode
-        versionName = AppConfig.versionName
+        versionCode = rcNumber?.let { 100000 + it } ?: AppConfig.versionCode
+        versionName = rcNumber?.let { "1.0-rc.$it" } ?: AppConfig.versionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters.add("arm64-v8a")
@@ -70,7 +71,7 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
         getByName("debug") {
-            applicationIdSuffix = if (slotPreview) ".dev.slot2" else if (turboPreview) ".dev.turbo" else if (speedPreview) ".dev.speed" else if (padPreview) ".dev.pad" else if (isolatedTest) ".dev.perftest" else ".dev"
+            applicationIdSuffix = if (rcNumber != null) ".rcpreview" else if (slotPreview) ".dev.slot2" else if (turboPreview) ".dev.turbo" else if (speedPreview) ".dev.speed" else if (padPreview) ".dev.pad" else if (isolatedTest) ".dev.perftest" else ".dev"
         }
     }
 
