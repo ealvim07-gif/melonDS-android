@@ -70,3 +70,29 @@ intervalo GLES que pode incluir ociosidade, com NA sem resultado válido.
 batteryC é a temperatura da bateria. thermalStatus é o nível térmico do sistema.
 As seções P1 RunFrame e P2 RunFrame podem ser capturadas no Perfetto durante a
 medição. Com os dois rádios ativos, o alvo continua em 60 mesmo com pedido de FF.
+
+## Benchmarks no telefone a partir da engrenagem
+
+Abra a engrenagem no canto superior direito. Em Resultados confira o build,
+o perfil e os estados reais do JIT, memória rápida e renderizador. P2 usa
+software nativo. Para comparar OpenGL e Compute use P1 e reabra os jogos
+após mudar opções de inicialização. Não altere ajustes durante uma troca.
+
+Meça na mesma cena. O histórico mantém oito registros locais. A comparação
+agrupa por jogador selecionado, número de DS, JIT, renderizador, solicitação
+de velocidade, pareamento, memória rápida e thread 3D. A pontuação é a
+velocidade do jogador mais lento. Uma mudança detectada ou pausa torna a
+medição parcial. Não há identificação automática da cena ou da ROM.
+
+Nos TXT, semaphoreMs e mutexMs cobrem esperas instrumentadas da plataforma
+na thread emuladora. Elas podem coincidir com wirelessMs. hidden conta
+quadros em segundo plano e published conta novas entregas à fila. Omitir
+a composição não elimina a rasterização 3D. cpuMHz reflete apenas leituras
+permitidas pelo Android no início e fim da medição. O perfil Máximo limita
+a apresentação automática em avanço rápido a 30 por segundo, mantendo
+a CPU emulada livre para buscar a velocidade solicitada fora do pareamento.
+
+Para comparar janelas e sprites no teste de host, execute
+`OBJ_BENCH=1 python3 tests/compare-host.py /caminho/antes/dual /caminho/depois/dual`
+compilando o mesmo teste em diretórios limpos com cada revisão do núcleo.
+O teste de sprites usa como referência a saída do núcleo 0bbd8a63.

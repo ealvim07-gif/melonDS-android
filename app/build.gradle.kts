@@ -11,6 +11,7 @@ plugins {
     alias(libs.plugins.room)
 }
 
+val isolatedTest = providers.gradleProperty("isolatedTest").orNull == "true"
 val arm64Perf = providers.gradleProperty("arm64Perf").orNull == "true"
 val arm64O3 = providers.gradleProperty("arm64O3").orNull == "true"
 val arm64Thin = providers.gradleProperty("arm64Thin").orNull == "true"
@@ -65,7 +66,7 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
         getByName("debug") {
-            applicationIdSuffix = ".dev"
+            applicationIdSuffix = if (isolatedTest) ".dev.perftest" else ".dev"
         }
     }
 

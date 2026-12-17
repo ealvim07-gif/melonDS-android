@@ -74,6 +74,9 @@ object LocalPlayers {
     private fun prefs(context: Context) = context.getSharedPreferences("performance_v1", Context.MODE_PRIVATE)
     private fun previous(context: Context) = org.json.JSONArray(prefs(context).getString("runs", "[]") ?: "[]")
     private var mixed = false
+    private var startPlayer = 1
+    private var startLabel = ""
+    private var buildLabel = ""
     private val tracked = listOf(8, 9, 18, 19, 27, 50)
     private fun changed(id: Int, data: LongArray) =
         baseline.getOrNull(id)?.let { start -> tracked.any { start[it] != data[it] } } ?: true
@@ -92,7 +95,10 @@ object LocalPlayers {
         val best = recent.filter { it.getBoolean("valid") && it.getString("group")==key }.maxByOrNull { it.getDouble("score") }
         val ranking = best?.let { "Maior velocidade do grupo · " + it.getString("label") }
             ?: "Sem medição comparável. Mantenha a mesma cena durante o teste."
-        return "$status · frameskip ${if (skip < 0) "auto" else skip.toString()}\n$live\n\n$ranking\n\nRecentes · mais nova primeiro\n" +
+        val info = revisions(context)
+        val mode = info.substringAfter("mode=arm64-","local").substringBefore(" ")
+        val run = info.substringAfter("run=","?").substringBefore(" ")
+        return "$mode · build $run\n$status · frameskip ${if (skip < 0) "auto" else skip.toString()}\n$live\n\n$ranking\n\nRecentes · mais nova primeiro\n" +
             recent.joinToString("\n") { it.getString("label") }
     }
 
@@ -106,7 +112,11 @@ object LocalPlayers {
         pending = null
         measuring = context
         mixed = false
-        result = revisions(context) + " epochMs=${System.currentTimeMillis()} benchmark profile=$profile skip=$skip selected=${if (second) 2 else 1} start " + deviceSample(context)
+        startPlayer = if (second) 2 else 1
+        startLabel = profileName() + " · FS " + (if (skip < 0) "auto" else skip.toString())
+        val stamp = revisions(context)
+        buildLabel = stamp.substringAfter("mode=arm64-","local").substringBefore(" ")
+        result = stamp + " package=${context.packageName} epochMs=${System.currentTimeMillis()} benchmark profile=$profile skip=$skip selected=${if (second) 2 else 1} start " + deviceSample(context)
         record(result)
         baseline = (0..(if (active) 1 else 0)).map { SecondaryMelonEmulator.counters(it) }
         started = android.os.SystemClock.elapsedRealtime()
@@ -128,10 +138,10 @@ object LocalPlayers {
             speeds.add(summary.speed * 100)
         }
         val valid = !interrupted && !mixed && baseline.size == (if (active) 2 else 1)
-        val label = profileName() + " · " + speeds.mapIndexed { i, speed ->
+        val label = "$buildLabel · $startLabel · " + speeds.mapIndexed { i, speed ->
             "P${i+1} %.1f%%".format(speed)
         }.joinToString(" · ") + if (valid) "" else " (parcial)"
-        val group = baseline.joinToString("/") { v -> tracked.joinToString(",") { v[it].toString() } }
+        val group = "$startPlayer/" + baseline.joinToString("/") { v -> tracked.joinToString(",") { v[it].toString() } }
         val runs = org.json.JSONArray()
         runs.put(org.json.JSONObject().put("label",label).put("valid",valid).put("group",group)
             .put("score",speeds.minOrNull() ?: 0.0).put("report",result))

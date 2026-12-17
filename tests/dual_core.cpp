@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include "NDS.h"
 #include "GPU3D_Soft.h"
+#include "GPU2D_Soft.h"
 #include "ARM.h"
 #include "net/LocalMP.h"
 
@@ -144,6 +145,10 @@ static void verifyDisplay(bool threaded) {
             auto& gpu=ds->GPU;
             for(auto unit:{&gpu.GPU2D_A,&gpu.GPU2D_B}) {
                 unit->DispCnt=0x1ff00 | (i&7);
+                unit->Win0Coords[0]=u8(i*73);
+                unit->Win0Coords[1]=u8(i*39);
+                unit->Win1Coords[0]=255;
+                unit->Win1Coords[1]=i%2 ? 255 : 0;
                 unit->BGRotB[0]=2; unit->BGRotD[1]=-3;
                 unit->BGMosaicSize[1]=4;
                 unit->OBJMosaicSize[1]=2;
@@ -161,6 +166,12 @@ static void verifyDisplay(bool threaded) {
         assert(!memcmp(x.BGXRefInternal,y.BGXRefInternal,sizeof(x.BGXRefInternal)));
         assert(!memcmp(x.BGYRefInternal,y.BGYRefInternal,sizeof(x.BGYRefInternal)));
         assert(x.BGMosaicY==y.BGMosaicY && x.Win0Active==y.Win0Active);
+        for (int engine=0;engine<2;++engine) {
+            auto& ref=engine ? a->GPU.GPU2D_B : a->GPU.GPU2D_A;
+            auto& opt=engine ? b->GPU.GPU2D_B : b->GPU.GPU2D_A;
+            assert(ref.Win0Active==opt.Win0Active && ref.Win1Active==opt.Win1Active);
+            assert(ref.OBJMosaicY==opt.OBJMosaicY && ref.OBJMosaicYCount==opt.OBJMosaicYCount);
+        }
         if(!omit) for(int screen=0;screen<2;++screen)
             assert(!memcmp(a->GPU.Framebuffer[a->GPU.FrontBuffer][screen].get(),
                            b->GPU.Framebuffer[b->GPU.FrontBuffer][screen].get(),256*192*4));
@@ -181,6 +192,13 @@ static void throughput(int count, bool omit, bool threaded) {
         };
         auto first=threadTime();
         static_cast<SoftRenderer&>(ds.GPU.GetRenderer3D()).SetThreaded(threaded,ds.GPU);
+        if (getenv("OBJ_BENCH")) {
+            ds.GPU.GPU2D_B.SetEnabled(true);
+            for (auto* unit:{&ds.GPU.GPU2D_A,&ds.GPU.GPU2D_B}) {
+                unit->DispCnt=0x1f000;
+                unit->Win0Coords[0]=180; unit->Win0Coords[1]=50;
+            }
+        }
         ds.SPU.DiscardHostOutput=hidden && omit;
         for(int i=0;i<360;i++) {
             ds.GPU.OmitDisplay=omit && (hidden || (count==1 && (i%3)!=2));
@@ -197,9 +215,42 @@ static void throughput(int count, bool omit, bool threaded) {
     fflush(stdout);
 }
 
+// Deterministic mixed priorities, affine, disabled and window sprites.
+// Compare the ordered pixel data against the original four-pass renderer.
+static void verifyObjects() {
+    int id=0;
+    auto ds=boot(id,true);
+    auto& gpu=ds->GPU;
+    auto& unit=gpu.GPU2D_A;
+    auto& renderer=static_cast<GPU2D::SoftRenderer&>(gpu.GetRenderer2D());
+    gpu.MapVRAM_AB(0,0x82);
+    for (u32 i=0; i<0x10000; i+=4)
+        gpu.WriteVRAM_AOBJ<u32>(i,0x12345678u+i*333u);
+    auto* oam=reinterpret_cast<u16*>(gpu.OAM);
+    unit.DispCnt=0x1f010;
+    u32 hash=2166136261u;
+    for (int pass=0;pass<4;++pass) {
+        for(int i=0;i<128;++i) {
+            oam[i*4]=(i*5)%127 | ((i%7==0 ? 2 : i%3==0 ? 1 : 0)<<8) | ((i%3)<<10);
+            oam[i*4+1]=(i*3)%180 | (1<<14);
+            oam[i*4+2]=(i*4) | (((i*7+pass)%4)<<10) | ((i%16)<<12);
+            oam[i*4+3]=i%4==0 || i%4==3 ? 256 : 0;
+        }
+        for (int line=0;line<192;++line) {
+            renderer.DrawSprites(line,&unit);
+            for(auto pixel:renderer.OBJLine[0]) hash=(hash^pixel)*16777619u;
+            for(auto mask:renderer.OBJWindow[0]) hash=(hash^mask)*16777619u;
+            hash=(hash^renderer.NumSprites[0])*16777619u;
+        }
+    }
+    printf("sprite hash=%08x\n",hash);
+    assert(hash==0x81c0bd25u);
+}
+
 int main() {
     LocalMP mp;
     linkMP=&mp;
+    verifyObjects();
     for(bool threaded:{false,true}) {
         verifyDisplay(threaded);
         for(int count:{1,2}) for(bool skip:{false,true}) throughput(count,skip,threaded);
