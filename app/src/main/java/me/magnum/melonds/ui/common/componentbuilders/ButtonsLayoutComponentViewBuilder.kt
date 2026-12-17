@@ -8,9 +8,7 @@ import me.magnum.melonds.ui.common.LayoutComponentViewBuilder
 
 class ButtonsLayoutComponentViewBuilder : LayoutComponentViewBuilder() {
     override fun build(context: Context): View {
-        return ImageView(context).apply {
-            setImageResource(R.drawable.buttons)
-        }
+        return GlassPad(context, me.magnum.melonds.domain.model.layout.LayoutComponent.BUTTONS)
     }
 
     override fun getAspectRatio() = 1f

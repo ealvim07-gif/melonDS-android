@@ -8,9 +8,7 @@ import me.magnum.melonds.ui.common.LayoutComponentViewBuilder
 
 class DpadLayoutComponentViewBuilder : LayoutComponentViewBuilder() {
     override fun build(context: Context): View {
-        return ImageView(context).apply {
-            setImageResource(R.drawable.keypad)
-        }
+        return GlassPad(context, me.magnum.melonds.domain.model.layout.LayoutComponent.DPAD)
     }
 
     override fun getAspectRatio() = 1f

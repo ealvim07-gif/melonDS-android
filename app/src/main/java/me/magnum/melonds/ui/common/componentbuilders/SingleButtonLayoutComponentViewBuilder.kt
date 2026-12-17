@@ -9,6 +9,11 @@ import me.magnum.melonds.ui.common.LayoutComponentViewBuilder
 
 class SingleButtonLayoutComponentViewBuilder(private val layoutComponent: LayoutComponent) : LayoutComponentViewBuilder() {
     override fun build(context: Context): View {
+        when (layoutComponent) {
+            LayoutComponent.BUTTON_L, LayoutComponent.BUTTON_R, LayoutComponent.BUTTON_START,
+            LayoutComponent.BUTTON_SELECT, LayoutComponent.BUTTON_PAUSE -> return GlassPad(context, layoutComponent)
+            else -> Unit
+        }
         return ImageView(context).apply {
             setImageResource(getInputDrawable())
         }

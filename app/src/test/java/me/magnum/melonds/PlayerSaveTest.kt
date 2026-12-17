@@ -6,6 +6,11 @@ import java.io.File
 import java.nio.file.Files
 
 class PlayerSaveTest {
+    @Test fun wheelMatchesTouchDirections() {
+        val points = listOf(0 to -35, 25 to -25, 35 to 0, 25 to 25, 0 to 35, -25 to 25, -35 to 0, -25 to -25, 0 to 0)
+        points.forEachIndexed { i, (x,y) -> assertEquals(i, me.magnum.melonds.ui.emulator.sector(x.toFloat(),y.toFloat(),100f)) }
+        assertEquals(-1, me.magnum.melonds.ui.emulator.sector(48f,48f,100f))
+    }
     @Test fun sampleDoesNotRepeatStaleFps() {
         val meter = FrameSample()
         val data = LongArray(54)

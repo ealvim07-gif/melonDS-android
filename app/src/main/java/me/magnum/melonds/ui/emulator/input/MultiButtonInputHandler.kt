@@ -8,7 +8,8 @@ import me.magnum.melonds.domain.model.Point
 import kotlin.math.pow
 
 abstract class MultiButtonInputHandler(inputListener: IInputListener, enableHapticFeedback: Boolean, touchVibrator: TouchVibrator) : FeedbackInputHandler(inputListener, enableHapticFeedback, touchVibrator) {
-    private var areDimensionsInitialized = false
+    private var measuredW = 0
+    private var measuredH = 0
     private val buttonCircles = mutableListOf<ButtonCircle>()
     private val pressedInputs = mutableListOf<Input>()
     private val newPressedInputs = mutableListOf<Input>()
@@ -17,9 +18,11 @@ abstract class MultiButtonInputHandler(inputListener: IInputListener, enableHapt
     private val tempInputList = mutableListOf<Input>()
 
     override fun onTouch(v: View, event: MotionEvent): Boolean {
-        if (!areDimensionsInitialized) {
+        if (measuredW != v.width || measuredH != v.height) {
+            buttonCircles.clear()
             initDimensions(v.width, v.height)
-            areDimensionsInitialized = true
+            measuredW = v.width
+            measuredH = v.height
         }
 
         newPressedInputs.clear()
@@ -79,6 +82,7 @@ abstract class MultiButtonInputHandler(inputListener: IInputListener, enableHapt
 
         pressedInputs.clear()
         pressedInputs.addAll(newPressedInputs)
+        (v as? me.magnum.melonds.ui.common.componentbuilders.GlassPad)?.highlight(pressedInputs)
 
         return true
     }

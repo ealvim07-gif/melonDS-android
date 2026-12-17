@@ -530,7 +530,7 @@ class EmulatorActivity : AppCompatActivity() {
                             val settingsIntent = Intent(this@EmulatorActivity, SettingsActivity::class.java)
                             settingsLauncher.launch(settingsIntent)
                         }
-                        is EmulatorUiEvent.ShowPauseMenu -> showPauseMenu(it.pauseMenu)
+                        is EmulatorUiEvent.ShowPauseMenu -> openWheel(it.pauseMenu)
                         is EmulatorUiEvent.ShowRewindWindow -> showRewindWindow(it.rewindWindow, it.windowPosition)
                         is EmulatorUiEvent.ShowRomSaveStates -> {
                             showSaveStateSlotsDialog(it.saveStates) { slot ->
@@ -1042,7 +1042,7 @@ class EmulatorActivity : AppCompatActivity() {
     private fun quickSettings() {
         if (!viewModel.emulatorState.value.isRunning() || activeOverlays.hasActiveOverlays()) return
         val items = arrayOf("Perfis de desempenho e frameskip", "Configurações · JIT, renderizador e avanço rápido",
-            "Medir por 30 segundos", "Resultados e configuração ativa", "Exportar diagnóstico TXT")
+            "Medir por 30 segundos", "Resultados e configuração ativa", "Exportar diagnóstico TXT", "Menu circular do jogo")
         AlertDialog.Builder(this).setTitle("Emulador · " + LocalPlayers.profileName())
             .setItems(items) { _, index ->
                 when (index) {
@@ -1058,6 +1058,7 @@ class EmulatorActivity : AppCompatActivity() {
                     }
                     3 -> AlertDialog.Builder(this).setTitle("Desempenho")
                         .setMessage(LocalPlayers.summary(applicationContext)).setPositiveButton("Fechar", null).show()
+                    5 -> viewModel.pauseEmulator(true)
                     4 -> {
                         activeOverlays.addActiveOverlay(EmulatorOverlay.PLAYER_PICKER)
                         exportStats.launch("melonDS.txt")
@@ -1085,6 +1086,68 @@ class EmulatorActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun openWheel(menu: PauseMenu) {
+        val dual = LocalPlayers.active
+        val save = menu.options.indexOf(me.magnum.melonds.ui.emulator.rom.RomPauseMenuOption.SAVE_STATE)
+        val load = menu.options.indexOf(me.magnum.melonds.ui.emulator.rom.RomPauseMenuOption.LOAD_STATE)
+        val canSave = !dual && save >= 0
+        val canLoad = !dual && load >= 0
+        val labels = listOf(
+            if (dual) "Perfil" else "Tampa",
+            if (frontendInputHandler.microphoneEnabled) "Mic ligado" else "Mic off",
+            if (canSave) "Salvar" else "Opções",
+            "Trocar\ntelas", "Menu",
+            if (frontendInputHandler.fastForwardEnabled) "Normal" else "Acelerar",
+            if (canLoad) "Carregar" else if (dual) (if (LocalPlayers.second) "Ir ao P1" else "Ir ao P2") else "Perfil",
+            "Controles", "▶"
+        )
+        val dialog = android.app.Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        dialog.window?.setDimAmount(.58f)
+        var handled = false
+        val wheel = ControlWheel(this,labels) { item ->
+            if (!handled) {
+                handled = true
+                dialog.dismiss()
+                activeOverlays.removeActiveOverlay(EmulatorOverlay.PAUSE_MENU)
+                when {
+                    item == 4 -> showPauseMenu(menu)
+                    item == 2 && canSave -> viewModel.onPauseMenuOptionSelected(menu.options[save])
+                    item == 6 && canLoad -> viewModel.onPauseMenuOptionSelected(menu.options[load])
+                    item == 2 -> {
+                        viewModel.resumeEmulator()
+                        quickSettings()
+                    }
+                    (item == 0 && dual) || (item == 6 && !dual) -> performanceOptions()
+                    else -> {
+                        when (item) {
+                            0 -> melonTouchHandler.onKeyPress(me.magnum.melonds.domain.model.Input.HINGE)
+                            1 -> frontendInputHandler.onMicrophonePressed()
+                            3 -> swapScreen()
+                            5 -> frontendInputHandler.onFastForwardPressed()
+                            6 -> { LocalPlayers.switchPlayer(); refreshTools() }
+                            7 -> frontendInputHandler.onSoftInputTogglePressed()
+                        }
+                        viewModel.resumeEmulator()
+                    }
+                }
+            }
+        }
+        wheel.getChildAt(8).contentDescription = "Continuar jogo"
+        dialog.setContentView(wheel)
+        dialog.setOnDismissListener {
+            if (!handled) {
+                activeOverlays.removeActiveOverlay(EmulatorOverlay.PAUSE_MENU)
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) viewModel.resumeEmulator()
+            }
+        }
+        activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
+        dialog.show()
+        val side = minOf(binding.root.width, binding.root.height, toolHeight*9)
+        dialog.window?.setLayout((side*.94f).toInt(),(side*.94f).toInt())
+    }
+
     private fun showPauseMenu(pauseMenu: PauseMenu) {
         val extras = when {
             LocalPlayers.active -> listOf(if (LocalPlayers.second) "Controlar Player 1" else "Controlar Player 2", "Encerrar Player 2", "Exportar save do Player 2")
@@ -1095,8 +1158,14 @@ class EmulatorActivity : AppCompatActivity() {
 
         activeOverlays.addActiveOverlay(EmulatorOverlay.PAUSE_MENU)
         AlertDialog.Builder(this)
-                .setTitle(R.string.pause)
-                .setItems(options) { _, which ->
+                .setCustomTitle(android.widget.TextView(this).apply {
+                    text = "Menu do jogo"
+                    textSize = 21f
+                    setTextColor(-1)
+                    setBackgroundColor(0xff345668.toInt())
+                    setPadding(toolHeight/2,toolHeight/3,toolHeight/2,toolHeight/3)
+                })
+                .setAdapter(GameMenuAdapter(this,options,pauseMenu.options.size)) { _, which ->
                     if (which < pauseMenu.options.size) {
                         viewModel.onPauseMenuOptionSelected(pauseMenu.options[which])
                     } else if (which == options.lastIndex - 1) {

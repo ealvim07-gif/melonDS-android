@@ -107,10 +107,11 @@ class DefaultLayoutProvider(
         val safeWidth = width - safeLeft - safeRight
         val safeHeight = height - safeTop - safeBottom
 
-        val largeButtonsSize = screenUnitsConverter.dpToPixels(140f).toInt()
-        val lrButtonsSize = screenUnitsConverter.dpToPixels(50f).toInt()
-        val smallButtonsSize = screenUnitsConverter.dpToPixels(40f).toInt()
-        val spacing4dp = screenUnitsConverter.dpToPixels(4f).toInt()
+        val menuSize = min(screenUnitsConverter.dpToPixels(48f).toInt(), safeHeight/9)
+        val largeButtonsSize = min((safeWidth*.465f).toInt(), (safeHeight*.245f).toInt())
+        val shoulderHeight = min(menuSize, safeWidth/8)
+        val shoulderWidth = safeWidth/4
+        val smallWidth = safeWidth/6
 
         var screenWidth = safeWidth
         var screenHeight = (safeWidth / consoleAspectRatio).toInt()
@@ -137,31 +138,21 @@ class DefaultLayoutProvider(
         }
 
         val screensBottom = if (singleScreenComponent == null) safeTop + screenHeight * 2 else safeTop + screenHeight
-        // Check if there's space to put all the buttons below the screens. If not, place L, R, and utility buttons aligned with the top of the bottom screen
-        val utilityButtonsTop = if (screensBottom + lrButtonsSize + largeButtonsSize > height) {
-            safeTop + screenHeight
-        } else {
-            screensBottom
-        }
-
-        val dpadView = Rect(safeLeft, height - safeBottom - largeButtonsSize, largeButtonsSize, largeButtonsSize)
-        val buttonsView = Rect(width - safeRight - largeButtonsSize, height - safeBottom - largeButtonsSize, largeButtonsSize, largeButtonsSize)
-
-        return ScreenLayout(
-            listOf(
-                *screenComponents,
-                PositionedLayoutComponent(dpadView, LayoutComponent.DPAD),
-                PositionedLayoutComponent(buttonsView, LayoutComponent.BUTTONS),
-                PositionedLayoutComponent(Rect(safeLeft, utilityButtonsTop, lrButtonsSize, lrButtonsSize), LayoutComponent.BUTTON_L),
-                PositionedLayoutComponent(Rect(width - safeRight - lrButtonsSize, utilityButtonsTop, lrButtonsSize, lrButtonsSize), LayoutComponent.BUTTON_R),
-                PositionedLayoutComponent(Rect(width / 2 - smallButtonsSize - spacing4dp / 2, height - safeBottom - smallButtonsSize, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_SELECT),
-                PositionedLayoutComponent(Rect(width / 2 + spacing4dp / 2, height - safeBottom - smallButtonsSize, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_START),
-                PositionedLayoutComponent(Rect(width / 2 - (smallButtonsSize * 2.0 + spacing4dp * 1.5).toInt(), utilityButtonsTop, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_HINGE),
-                PositionedLayoutComponent(Rect(width / 2 - smallButtonsSize - (spacing4dp / 2.0).toInt(), utilityButtonsTop, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT),
-                PositionedLayoutComponent(Rect(width / 2 + (spacing4dp / 2.0).toInt(), utilityButtonsTop, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_MICROPHONE_TOGGLE),
-                PositionedLayoutComponent(Rect(width / 2 + smallButtonsSize + (spacing4dp * 1.5).toInt(), utilityButtonsTop, smallButtonsSize, smallButtonsSize), LayoutComponent.BUTTON_FAST_FORWARD_TOGGLE),
-            )
-        )
+        val padTop = height - safeBottom - menuSize - largeButtonsSize
+        val row = min(padTop-shoulderHeight, screensBottom-screenHeight*3/5).coerceAtLeast(safeTop)
+        val mid = safeLeft + safeWidth/2
+        fun place(key: LayoutComponent, x: Int, y: Int, w: Int, h: Int) =
+            PositionedLayoutComponent(Rect(x,y,w,h),key)
+        return ScreenLayout(listOf(
+            *screenComponents,
+            place(LayoutComponent.DPAD, safeLeft, padTop, largeButtonsSize, largeButtonsSize),
+            place(LayoutComponent.BUTTONS, width-safeRight-largeButtonsSize, padTop, largeButtonsSize, largeButtonsSize),
+            place(LayoutComponent.BUTTON_L, safeLeft+safeWidth/40, row, shoulderWidth, shoulderHeight),
+            place(LayoutComponent.BUTTON_R, width-safeRight-safeWidth/40-shoulderWidth, row, shoulderWidth, shoulderHeight),
+            place(LayoutComponent.BUTTON_START, mid-smallWidth-safeWidth/64, row, smallWidth, shoulderHeight),
+            place(LayoutComponent.BUTTON_SELECT, mid+safeWidth/64, row, smallWidth, shoulderHeight),
+            place(LayoutComponent.BUTTON_PAUSE, mid-menuSize/2, height-safeBottom-menuSize, menuSize, menuSize)
+        ))
     }
 
     private fun buildDefaultLandscapeLayout(width: Int, height: Int, insets: Insets, singleScreenComponent: LayoutComponent? = null): ScreenLayout {
