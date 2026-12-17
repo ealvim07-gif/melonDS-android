@@ -74,16 +74,15 @@ target_include_directories(melonDS-android-frontend PUBLIC
 )
 target_link_libraries(melonDS-android-frontend android core net-utils oboe faad enet rcheevos EGL GLESv3)
 
-# Android debug APKs retain symbols. Avoid running the hot core at -O0.
+# Keep the debug application ID, assertions and symbols across compiler comparisons.
 if(ANDROID_ABI STREQUAL "arm64-v8a")
-    foreach(target core melonDS-android-frontend)
-        target_compile_options(${target} PRIVATE "$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:CXX>>:-O2>")
+    set(ARM64_OPT -O2)
+    if(ARM64_O3)
+        set(ARM64_OPT -O3)
+    endif()
+    foreach(target core melonDS-android-frontend net-utils)
+        target_compile_options(${target} PRIVATE "$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:C,CXX>>:${ARM64_OPT}>")
     endforeach()
-endif()
-
-if(ARM64_THIN AND ANDROID_ABI STREQUAL "arm64-v8a")
-    target_compile_options(net-utils PRIVATE "$<$<CONFIG:Debug>:-O2>")
-    target_compile_options(core PRIVATE "$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:C>>:-O2>")
 endif()
 
 # Separate experimental link mode. Keep symbols and regular IEEE semantics.

@@ -12,6 +12,7 @@ plugins {
 }
 
 val arm64Perf = providers.gradleProperty("arm64Perf").orNull == "true"
+val arm64O3 = providers.gradleProperty("arm64O3").orNull == "true"
 val arm64Thin = providers.gradleProperty("arm64Thin").orNull == "true"
 
 android {
@@ -44,7 +45,10 @@ android {
         }
         externalNativeBuild {
             cmake {
-                if (arm64Thin) arguments("-DARM64_THIN=ON")
+                if (arm64Perf) {
+                    arguments("-DARM64_THIN=" + if (arm64Thin) "ON" else "OFF")
+                    arguments("-DARM64_O3=" + if (arm64O3) "ON" else "OFF")
+                }
                 cppFlags("-std=c++17 -Wno-write-strings")
             }
         }

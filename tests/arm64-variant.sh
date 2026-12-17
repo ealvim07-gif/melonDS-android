@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Build all candidates in one job. Never copy the Android signing key into artifacts.
+set -euo pipefail
+thin=false
+o3=false
+case "$MODE" in
+  O2-ThinLTO) thin=true ;;
+  O3-ThinLTO) thin=true; o3=true ;;
+  O2) ;;
+  *) exit 2 ;;
+esac
+mkdir -p app/src/main/assets "verified/$MODE"
+printf 'app=%s core=%s mode=arm64-%s run=%s\n' "$GITHUB_SHA" "$(git -C melonDS-android-lib rev-parse HEAD)" "$MODE" "$GITHUB_RUN_ID" >app/src/main/assets/build-revisions.txt
+chmod +x ./gradlew
+for delay in 30 90 0; do
+    if ./gradlew -Parm64Perf=true -Parm64Thin="$thin" -Parm64O3="$o3" --no-daemon :app:assembleGitHubProdDebug :app:testGitHubProdDebugUnitTest --tests me.magnum.melonds.PlayerSaveTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+        break
+    fi
+    if [[ "$delay" == 0 ]] || ! grep -Eq 'Received status code (429|502|503|504)|Read timed out|Connection reset' "$RUNNER_TEMP/gradle.log"; then
+        exit 1
+    fi
+    sleep "$delay"
+done
+python3 tests/native-flags.py | tee "verified/$MODE/flags.txt"
+python3 tests/check-apk.py
+apk=$(find app/build/outputs/apk -name '*.apk' -print -quit)
+unzip -p "$apk" assets/build-revisions.txt | cmp - app/src/main/assets/build-revisions.txt
+signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+"$signer" verify --print-certs "$apk" | grep 'certificate SHA-256 digest:' >"verified/$MODE/certificate.txt"
+cmp verified/O2-ThinLTO/certificate.txt "verified/$MODE/certificate.txt"
+cp "$apk" "verified/$MODE/melonDS-arm64-$MODE.apk"
+sha256sum "verified/$MODE/melonDS-arm64-$MODE.apk"

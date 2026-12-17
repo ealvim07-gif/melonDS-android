@@ -48,32 +48,39 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "ndk;28.0.13004108" "cmake;3.22.1"
 
-      - name: Build debug APK
-        run: |
-          mkdir -p app/src/main/assets
-          printf 'app=%s core=%s mode=arm64-O2-ThinLTO\n' "$GITHUB_SHA" "$(git -C melonDS-android-lib rev-parse HEAD)" >app/src/main/assets/build-revisions.txt
-          chmod +x ./gradlew
-          set -o pipefail
-          for delay in 30 90 0; do
-            if ./gradlew -Parm64Perf=true -Parm64Thin=true --no-daemon :app:assembleGitHubProdDebug :app:testGitHubProdDebugUnitTest --tests me.magnum.melonds.PlayerSaveTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
-              exit 0
-            fi
-            if [[ "$delay" == 0 ]] || ! grep -Eq 'Received status code (429|502|503|504)|Read timed out|Connection reset' "$RUNNER_TEMP/gradle.log"; then
-              exit 1
-            fi
-            sleep "$delay"
-          done
+      - name: Build and validate ARM64 O2-ThinLTO
+        env:
+          MODE: O2-ThinLTO
+        run: bash tests/arm64-variant.sh
 
-      - name: Inspect ARM64 optimization and JIT commands
-        run: python3 tests/native-flags.py
-
-      - name: Check packaged ARM64 frontend and Player 2 JNI exports
-        run: python3 tests/check-apk.py
-
-      - name: Upload APK
+      - name: Upload O2-ThinLTO
         uses: actions/upload-artifact@v4
         with:
-          name: melonDS-perf-arm64
-          path: app/build/outputs/apk/**/*.apk
+          name: melonDS-arm64-O2-ThinLTO
+          path: verified/O2-ThinLTO/*
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build and validate ARM64 O3-ThinLTO
+        env:
+          MODE: O3-ThinLTO
+        run: bash tests/arm64-variant.sh
+
+      - name: Upload O3-ThinLTO
+        uses: actions/upload-artifact@v4
+        with:
+          name: melonDS-arm64-O3-ThinLTO
+          path: verified/O3-ThinLTO/*
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build and validate ARM64 O2
+        env:
+          MODE: O2
+        run: bash tests/arm64-variant.sh
+
+      - name: Upload O2
+        uses: actions/upload-artifact@v4
+        with:
+          name: melonDS-arm64-O2
+          path: verified/O2/*
           if-no-files-found: error
           retention-days: 7
