@@ -100,9 +100,19 @@ class AndroidEmulatorManager(
             }
 
             val gbaSlotRomConfig = rom.config.gbaSlotConfig
+            val gba = gbaSlotRomConfig as? RomGbaSlotConfig.GbaRom
+            val gbaSave = gba?.savePath?.let { uri ->
+                val cart = gba.romPath
+                when {
+                    uri == sram || uri == rom.uri || uri == cart -> return@withContext RomLaunchResult.LaunchFailedSramProblem(SramLoadException("Use um save separado para o GBA."))
+                    uri.scheme == "content" -> uri
+                    cart != null && me.magnum.melonds.GbaSaves(context, rom.uri, cart).owns(uri) -> Uri.parse(uri.path!!)
+                    else -> return@withContext RomLaunchResult.LaunchFailedSramProblem(SramLoadException("Importe o save do GBA novamente."))
+                }
+            }
             val gbaSlotType = when (gbaSlotRomConfig) {
                 RomGbaSlotConfig.None -> MelonEmulator.GbaSlotType.NONE
-                is RomGbaSlotConfig.GbaRom -> MelonEmulator.GbaSlotType.GBA_ROM
+                is RomGbaSlotConfig.GbaRom -> if (gbaSlotRomConfig.romPath == null) MelonEmulator.GbaSlotType.NONE else MelonEmulator.GbaSlotType.GBA_ROM
                 RomGbaSlotConfig.MemoryExpansion -> MelonEmulator.GbaSlotType.MEMORY_EXPANSION
                 RomGbaSlotConfig.RumblePak -> MelonEmulator.GbaSlotType.RUMBLE_PAK
                 RomGbaSlotConfig.MotionPakHomebrew -> MelonEmulator.GbaSlotType.MOTION_PAK_HOMEBREW
@@ -114,7 +124,7 @@ class AndroidEmulatorManager(
                 sramUri = sram,
                 gbaSlotType = gbaSlotType,
                 gbaRomUri = (gbaSlotRomConfig as? RomGbaSlotConfig.GbaRom)?.romPath,
-                gbaSramUri = (gbaSlotRomConfig as? RomGbaSlotConfig.GbaRom)?.savePath
+                gbaSramUri = gbaSave
             )
             if (loadResult.isTerminal || !isActive) {
                 cameraManager.stopCurrentCameraSource()

@@ -6,6 +6,16 @@ import java.io.File
 import java.nio.file.Files
 
 class PlayerSaveTest {
+    @Test fun gbaSaveFormats() {
+        for (code in listOf("BPEE","AXVE","AXPE","BPRE","BPGJ")) {
+            assertTrue(gbaSaveSizeAllowed(code, 131072))
+            assertTrue(gbaSaveSizeAllowed(code, 131088))
+            assertFalse(gbaSaveSizeAllowed(code, 65536))
+            assertFalse(gbaSaveSizeAllowed(code, 524288))
+        }
+        assertTrue(gbaSaveSizeAllowed("TEST", 32768))
+        assertFalse(gbaSaveSizeAllowed("TEST", 0))
+    }
     @Test fun existingSaveNames() {
         assertTrue(acceptsSave("outro nome.SAV"))
         assertTrue(acceptsSave("a.SrM"))

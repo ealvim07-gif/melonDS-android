@@ -247,9 +247,39 @@ static void verifyObjects() {
     assert(hash==0x81c0bd25u);
 }
 
+static void verifyGbaSlot() {
+    int id = 0;
+    auto ds = boot(id, true);
+    std::vector<u8> rom(1 << 20), save(131072, 0xff);
+    memcpy(rom.data()+0xac, "TEST", 4);
+    save[42] = 0x37;
+    for (bool withSave : {false,true}) {
+        auto cart = GBACart::ParseROM(rom.data(), rom.size(), withSave ? save.data() : nullptr,
+                                      withSave ? save.size() : 0, &id);
+        assert(cart);
+        ds->SetGBACart(std::move(cart));
+        assert(ds->RunFrame() == 263);
+        auto* gba = ds->GetGBACart();
+        assert(gba && gba->ROMRead(0xac) == 0x4554);
+        assert(gba->GetSaveMemoryLength() == (withSave ? save.size() : 0));
+        if (withSave) {
+            assert(gba->SRAMRead(42) == 0x37);
+            gba->SRAMWrite(0x5555, 0xaa);
+            gba->SRAMWrite(0x2aaa, 0x55);
+            gba->SRAMWrite(0x5555, 0xa0);
+            gba->SRAMWrite(43, 0x73);
+            assert(gba->SRAMRead(43) == 0x73 && save[43] == 0xff);
+        }
+        ds->SetGBACart(nullptr);
+        assert(!ds->GetGBACart());
+    }
+    puts("Slot 2 ROM-only and isolated Flash 1M read/write passed");
+}
+
 int main() {
     LocalMP mp;
     linkMP=&mp;
+    verifyGbaSlot();
     verifyObjects();
     for(bool threaded:{false,true}) {
         verifyDisplay(threaded);

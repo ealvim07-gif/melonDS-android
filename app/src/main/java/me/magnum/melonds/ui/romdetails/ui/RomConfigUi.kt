@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,8 +27,6 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.magnum.melonds.R
-import me.magnum.melonds.common.Permission
-import me.magnum.melonds.common.contracts.FilePickerContract
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.config.RomConfig
 import me.magnum.melonds.domain.model.rom.config.RuntimeConsoleType
@@ -94,6 +91,21 @@ private fun Content(
             ),
     ) {
         if (!rom.isDsiWareTitle) SaveImportItem(rom)
+        if (!rom.isDsiWareTitle) {
+            val gbaSlotOptions = stringArrayResource(id = R.array.gba_slot_options)
+            SingleChoiceItem(
+                name = "Slot 2 · GBA e acessórios",
+                value = gbaSlotOptions[romConfig.gbaSlotConfig.type.ordinal],
+                items = gbaSlotOptions.toList(),
+                selectedItemIndex = romConfig.gbaSlotConfig.type.ordinal,
+                onItemSelected = {
+                    onConfigUpdate(RomConfigUpdateEvent.GbaSlotTypeUpdated(RomGbaSlotConfigUiModel.Type.entries[it]))
+                }
+            )
+            if (romConfig.gbaSlotConfig.type == RomGbaSlotConfigUiModel.Type.GbaRom) {
+                GbaSlotItems(rom, romConfig.gbaSlotConfig, onConfigUpdate)
+            }
+        }
         val renameDialogState = rememberTextInputDialogState()
         ActionLauncherItem(
             name = stringResource(id = R.string.label_rom_config_custom_name),
@@ -154,50 +166,6 @@ private fun Content(
                 layoutSelectorLauncher.launch(intent)
             }
         )
-
-        val gbaSlotOptions = stringArrayResource(id = R.array.gba_slot_options)
-        SingleChoiceItem(
-            name = stringResource(id = R.string.label_rom_config_gba_slot),
-            value = gbaSlotOptions[romConfig.gbaSlotConfig.type.ordinal],
-            items = gbaSlotOptions.toList(),
-            selectedItemIndex = romConfig.gbaSlotConfig.type.ordinal,
-            onItemSelected = {
-                onConfigUpdate(RomConfigUpdateEvent.GbaSlotTypeUpdated(RomGbaSlotConfigUiModel.Type.entries[it]))
-            }
-        )
-
-        val gbaRomSelectorLauncher = rememberLauncherForActivityResult(FilePickerContract(Permission.READ)) { result ->
-            if (result != null) {
-                onConfigUpdate(RomConfigUpdateEvent.GbaRomPathUpdate(result))
-            }
-        }
-        val gbaSaveSelectorLauncher = rememberLauncherForActivityResult(FilePickerContract(Permission.READ_WRITE)) { result ->
-            if (result != null) {
-                onConfigUpdate(RomConfigUpdateEvent.GbaSavePathUpdate(result))
-            }
-        }
-
-        AnimatedVisibility(visible = romConfig.gbaSlotConfig.type == RomGbaSlotConfigUiModel.Type.GbaRom) {
-            Column {
-                ActionLauncherItem(
-                    name = stringResource(id = R.string.label_rom_config_gba_rom_path),
-                    value = romConfig.gbaSlotConfig.gbaRomPath ?: stringResource(id = R.string.not_set),
-                    enabled = true,
-                    onLaunchAction = {
-                        gbaRomSelectorLauncher.launch(Pair(null, null))
-                    }
-                )
-
-                ActionLauncherItem(
-                    name = stringResource(id = R.string.label_rom_config_gba_save_path),
-                    value = romConfig.gbaSlotConfig.gbaSavePath ?: stringResource(id = R.string.not_set),
-                    enabled = true,
-                    onLaunchAction = {
-                        gbaSaveSelectorLauncher.launch(Pair(null, null))
-                    }
-                )
-            }
-        }
 
         Spacer(Modifier.height(contentPadding.calculateBottomPadding()))
     }

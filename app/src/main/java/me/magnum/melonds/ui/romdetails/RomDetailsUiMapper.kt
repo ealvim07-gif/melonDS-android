@@ -30,7 +30,7 @@ class RomDetailsUiMapper(
             is RomGbaSlotConfig.GbaRom -> RomGbaSlotConfigUiModel(
                 type = RomGbaSlotConfigUiModel.Type.GbaRom,
                 gbaRomPath = gbaSlotConfig.romPath?.let { DocumentFile.fromSingleUri(context, it)?.name },
-                gbaSavePath = gbaSlotConfig.savePath?.let { DocumentFile.fromSingleUri(context, it)?.name },
+                gbaSavePath = gbaSlotConfig.savePath?.let { if (it.scheme == "file") "Cópia interna · ${it.lastPathSegment?.take(8)}" else DocumentFile.fromSingleUri(context, it)?.name },
             )
             RomGbaSlotConfig.RumblePak -> RomGbaSlotConfigUiModel(type = RomGbaSlotConfigUiModel.Type.RumblePak)
             is RomGbaSlotConfig.MemoryExpansion -> RomGbaSlotConfigUiModel(type = RomGbaSlotConfigUiModel.Type.MemoryExpansion)

@@ -180,13 +180,14 @@ bool MelonInstance::loadGbaRom(std::string romPath, std::string sramPath)
     u32 romFileLength = 0;
     u32 sramFileLength = 0;
 
+    if (nds->ConsoleType != 0 || romPath.empty()) return false;
     // ROM file loading
     Platform::FileHandle* romFile = Platform::OpenFile(romPath, FileMode::Read);
     if (!romFile)
         return false;
 
     u64 length = Platform::FileLength(romFile);
-    if (length > 0x40000000)
+    if (length < 0xC0 || length > 0x2000000)
     {
         Platform::CloseFile(romFile);
         return false;
@@ -202,25 +203,25 @@ bool MelonInstance::loadGbaRom(std::string romPath, std::string sramPath)
         return false;
     }
 
-    FileHandle* saveFile = Platform::OpenFile(sramPath, FileMode::Read);
-    if (!saveFile)
+    // Dual-slot encounters only read the cartridge. Do not create a save
+    // manager or touch the DS save when no GBA save was requested.
+    if (!sramPath.empty())
     {
-        return false;
+        FileHandle* saveFile = Platform::OpenFile(sramPath, FileMode::Read);
+        if (!saveFile) return false;
+        const auto size = FileLength(saveFile);
+        bool valid = size == 0 || size == 512 || size == 8192 || size == 32768 ||
+                     size == 65536 || size == 131072 || size == 131088;
+        if (valid && size)
+        {
+            sramFileLength = static_cast<u32>(size);
+            FileRewind(saveFile);
+            sramData = std::make_unique<u8[]>(sramFileLength);
+            valid = FileRead(sramData.get(), sramFileLength, 1, saveFile) == 1;
+        }
+        CloseFile(saveFile);
+        if (!valid || !Platform::CheckFileWritable(sramPath)) return false;
     }
-    else if (!Platform::CheckFileWritable(sramPath))
-    {
-        return false;
-    }
-
-    sramFileLength = (u32) FileLength(saveFile);
-
-    if (sramFileLength > 0)
-    {
-        FileRewind(saveFile);
-        sramData = std::make_unique<u8[]>(sramFileLength);
-        FileRead(sramData.get(), sramFileLength, 1, saveFile);
-    }
-    CloseFile(saveFile);
 
     auto cart = GBACart::ParseROM(std::move(romData), romFileLength, std::move(sramData), sramFileLength, this);
     if (!cart)
@@ -229,7 +230,10 @@ bool MelonInstance::loadGbaRom(std::string romPath, std::string sramPath)
     }
 
     nds->SetGBACart(std::move(cart));
-    gbaSave = std::make_unique<SaveManager>(sramPath);
+    if (!nds->GetGBACart()) return false;
+    gbaSave.reset();
+    if (!sramPath.empty())
+        gbaSave = std::make_unique<SaveManager>(sramPath, sramPath.front() == '/');
 
     return true;
 }

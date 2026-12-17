@@ -26,17 +26,7 @@
 
 #include "Platform.h"
 
-enum GbaSlotType {
-    NONE = 0,
-    GBA_ROM = 1,
-    RUMBLE_PAK = 2,
-    MEMORY_EXPANSION = 3,
-    MOTION_PAK_HOMEBREW = 4,
-    MOTION_PAK_RETAIL = 5,
-};
-
 void* emulate(void*);
-MelonDSAndroid::RomGbaSlotConfig* buildGbaSlotConfig(GbaSlotType slotType, const char* romPath, const char* savePath);
 
 pthread_t emuThread;
 pthread_mutex_t emuThreadMutex;
@@ -220,16 +210,18 @@ Java_me_magnum_melonds_MelonEmulator_loadRomInternal(JNIEnv* env, jobject thiz, 
     const char* gbaRom = gbaRomPath == nullptr ? nullptr : env->GetStringUTFChars(gbaRomPath, &isCopy);
     const char* gbaSram = gbaSramPath == nullptr ? nullptr : env->GetStringUTFChars(gbaSramPath, &isCopy);
 
-    MelonDSAndroid::RomGbaSlotConfig* gbaSlotConfig = buildGbaSlotConfig((GbaSlotType) gbaSlotType, gbaRom, gbaSram);
-    int result = MelonDSAndroid::loadRom(rom, sram, gbaSlotConfig);
-    delete gbaSlotConfig;
-
-    if (isCopy == JNI_TRUE) {
-        if (romPath) env->ReleaseStringUTFChars(romPath, rom);
-        if (sramPath) env->ReleaseStringUTFChars(sramPath, sram);
-        if (gbaRomPath) env->ReleaseStringUTFChars(gbaRomPath, gbaRom);
-        if (gbaSramPath) env->ReleaseStringUTFChars(gbaSramPath, gbaSram);
-    }
+    // Keep the owning strings alive through loadRom. Never delete a first
+    // member through a pointer to the smaller tag struct.
+    MelonDSAndroid::RomGbaSlotConfigGbaRom slot{};
+    slot._base.type = gbaSlotType >= 0 && gbaSlotType <= MelonDSAndroid::MOTION_PAK_RETAIL
+        ? static_cast<MelonDSAndroid::RomGbaSlotConfigType>(gbaSlotType) : MelonDSAndroid::NONE;
+    if (gbaRom) slot.romPath = gbaRom;
+    if (gbaSram) slot.savePath = gbaSram;
+    int result = rom && sram ? MelonDSAndroid::loadRom(rom, sram, &slot._base) : 2;
+    if (rom) env->ReleaseStringUTFChars(romPath, rom);
+    if (sram) env->ReleaseStringUTFChars(sramPath, sram);
+    if (gbaRom) env->ReleaseStringUTFChars(gbaRomPath, gbaRom);
+    if (gbaSram) env->ReleaseStringUTFChars(gbaSramPath, gbaSram);
 
     return result;
 }
@@ -570,38 +562,6 @@ Java_me_magnum_melonds_MelonEmulator_updateEmulatorConfiguration(JNIEnv* env, jo
     if (LocalSession::fastForward.load())
         SessionMeter::requested = static_cast<int>(60 * fastForwardSpeedMultiplier);
 }
-}
-
-MelonDSAndroid::RomGbaSlotConfig* buildGbaSlotConfig(GbaSlotType slotType, const char* romPath, const char* savePath)
-{
-    if (slotType == GbaSlotType::GBA_ROM && romPath != nullptr)
-    {
-        MelonDSAndroid::RomGbaSlotConfigGbaRom* gbaSlotConfigGbaRom = new MelonDSAndroid::RomGbaSlotConfigGbaRom {
-            .romPath = std::string(romPath),
-            .savePath = savePath ? std::string(savePath) : "",
-        };
-        return (MelonDSAndroid::RomGbaSlotConfig*) gbaSlotConfigGbaRom;
-    }
-    else if (slotType == GbaSlotType::RUMBLE_PAK)
-    {
-        return (MelonDSAndroid::RomGbaSlotConfig*) new MelonDSAndroid::RomGbaSlotRumblePak;
-    }
-    else if (slotType == GbaSlotType::MEMORY_EXPANSION)
-    {
-        return (MelonDSAndroid::RomGbaSlotConfig*) new MelonDSAndroid::RomGbaSlotConfigMemoryExpansion;
-    }
-    else if (slotType == GbaSlotType::MOTION_PAK_HOMEBREW)
-    {
-        return (MelonDSAndroid::RomGbaSlotConfig*) new MelonDSAndroid::RomGbaSlotMotionPakHomebrew;
-    }
-    else if (slotType == GbaSlotType::MOTION_PAK_RETAIL)
-    {
-        return (MelonDSAndroid::RomGbaSlotConfig*) new MelonDSAndroid::RomGbaSlotMotionPakRetail;
-    }
-    else
-    {
-        return (MelonDSAndroid::RomGbaSlotConfig*) new MelonDSAndroid::RomGbaSlotConfigNone;
-    }
 }
 
 double getCurrentMillis() {

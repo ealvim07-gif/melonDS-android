@@ -61,7 +61,7 @@ class RomDetailsViewModel @Inject constructor(
             is RomConfigUpdateEvent.GbaSlotTypeUpdated -> currentRomConfig.let {
                 val newGbaSlotConfig = when (event.type) {
                     RomGbaSlotConfigUiModel.Type.None -> RomGbaSlotConfig.None
-                    RomGbaSlotConfigUiModel.Type.GbaRom -> RomGbaSlotConfig.GbaRom(null, null)
+                    RomGbaSlotConfigUiModel.Type.GbaRom -> (it.gbaSlotConfig as? RomGbaSlotConfig.GbaRom) ?: RomGbaSlotConfig.GbaRom(null, null)
                     RomGbaSlotConfigUiModel.Type.RumblePak -> RomGbaSlotConfig.RumblePak
                     RomGbaSlotConfigUiModel.Type.MemoryExpansion -> RomGbaSlotConfig.MemoryExpansion
                     RomGbaSlotConfigUiModel.Type.MotionPakHomebrew -> RomGbaSlotConfig.MotionPakHomebrew
@@ -69,11 +69,10 @@ class RomDetailsViewModel @Inject constructor(
                 }
                 it.copy(gbaSlotConfig = newGbaSlotConfig)
             }
-            is RomConfigUpdateEvent.GbaRomPathUpdate -> currentRomConfig.let {
-                (currentRomConfig.gbaSlotConfig as? RomGbaSlotConfig.GbaRom)?.let { gbaConfig ->
-                    it.copy(gbaSlotConfig = gbaConfig.copy(romPath = event.gbaRomPath))
-                }
-            }
+            is RomConfigUpdateEvent.GbaRomPathUpdate -> currentRomConfig.copy(
+                runtimeConsoleType = me.magnum.melonds.domain.model.rom.config.RuntimeConsoleType.DS,
+                gbaSlotConfig = RomGbaSlotConfig.GbaRom(event.gbaRomPath, null)
+            )
             is RomConfigUpdateEvent.GbaSavePathUpdate -> currentRomConfig.let {
                 (currentRomConfig.gbaSlotConfig as? RomGbaSlotConfig.GbaRom)?.let { gbaConfig ->
                     it.copy(gbaSlotConfig = gbaConfig.copy(savePath = event.gbaSavePath))
@@ -98,7 +97,7 @@ class RomDetailsViewModel @Inject constructor(
     private fun saveRomConfig(newConfig: RomConfig) {
         if (newConfig.gbaSlotConfig is RomGbaSlotConfig.GbaRom) {
             newConfig.gbaSlotConfig.romPath?.let { uriPermissionManager.persistFilePermissions(it, Permission.READ) }
-            newConfig.gbaSlotConfig.savePath?.let { uriPermissionManager.persistFilePermissions(it, Permission.READ_WRITE) }
+            newConfig.gbaSlotConfig.savePath?.takeIf { it.scheme == "content" }?.let { uriPermissionManager.persistFilePermissions(it, Permission.READ_WRITE) }
         }
         romsRepository.updateRomConfig(_rom.value, newConfig)
     }

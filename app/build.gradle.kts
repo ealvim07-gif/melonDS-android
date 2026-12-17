@@ -11,6 +11,7 @@ plugins {
     alias(libs.plugins.room)
 }
 
+val slotPreview = providers.gradleProperty("slotPreview").orNull == "true"
 val turboPreview = providers.gradleProperty("turboPreview").orNull == "true"
 val speedPreview = providers.gradleProperty("speedPreview").orNull == "true"
 val padPreview = providers.gradleProperty("padPreview").orNull == "true"
@@ -69,7 +70,7 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
         getByName("debug") {
-            applicationIdSuffix = if (turboPreview) ".dev.turbo" else if (speedPreview) ".dev.speed" else if (padPreview) ".dev.pad" else if (isolatedTest) ".dev.perftest" else ".dev"
+            applicationIdSuffix = if (slotPreview) ".dev.slot2" else if (turboPreview) ".dev.turbo" else if (speedPreview) ".dev.speed" else if (padPreview) ".dev.pad" else if (isolatedTest) ".dev.perftest" else ".dev"
         }
     }
 
