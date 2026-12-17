@@ -1,0 +1,100 @@
+name: RC - Validate release and optionally sign
+on:
+  push:
+    branches: [rc/1.0]
+    paths: ['.github/workflows/rc-sign.yml']
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign a private RC with the owner certificate
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.ref == 'refs/heads/rc/1.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - name: Compile without access to signing material
+        env:
+          MODE: O3-ThinLTO-release
+        run: |
+          set -euo pipefail
+          sdkmanager "ndk;28.0.13004108" "cmake;3.22.1"
+          mkdir -p app/src/main/assets
+          printf 'app=%s core=%s mode=arm64-%s run=%s\n' "$GITHUB_SHA" "$(git -C melonDS-android-lib rev-parse HEAD)" "$MODE" "$GITHUB_RUN_ID" >app/src/main/assets/build-revisions.txt
+          chmod +x gradlew
+          ./gradlew -PrcNumber="$GITHUB_RUN_NUMBER" -Parm64Perf=true -Parm64Thin=true -Parm64O3=true --no-daemon :app:assembleGitHubProdRelease
+          python3 tests/native-flags.py
+          python3 tests/check-apk.py
+          apk=$(find app/build/outputs/apk -name '*unsigned.apk' -print -quit)
+          test -s "$apk"
+          bt=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+          "$bt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep -F "package: name='me.magnum.melonds.rc' versionCode='$((100000+GITHUB_RUN_NUMBER))'" "$RUNNER_TEMP/badging"
+          grep -Eq "^native-code: 'arm64-v8a' *$" "$RUNNER_TEMP/badging"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
+          "$(dirname "$bt")/zipalign" -c 4 "$apk"
+          cp "$apk" candidate.apk
+          stat -c 'Release APK bytes %s' candidate.apk
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.sign
+        with:
+          name: rc-signing-input-unsigned
+          path: candidate.apk
+          retention-days: 1
+  sign:
+    needs: release
+    if: github.event_name == 'workflow_dispatch' && inputs.sign && github.ref == 'refs/heads/rc/1.0'
+    environment: melonds-rc
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rc-signing-input-unsigned
+      - name: Sign and require pinned certificate
+        env:
+          KEYSTORE_B64: ${{ secrets.RC_KEYSTORE_B64 }}
+          STORE_PASS: ${{ secrets.RC_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.RC_KEY_PASSWORD }}
+          ALIAS: ${{ secrets.RC_KEY_ALIAS }}
+          EXPECTED_CERT: ${{ vars.RC_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$KEYSTORE_B64" && test -n "$STORE_PASS" && test -n "$KEY_PASS" && test -n "$ALIAS" || exit 1
+          [[ "$EXPECTED_CERT" =~ ^[a-fA-F0-9]{64}$ ]]
+          key=$(mktemp "$RUNNER_TEMP/rc.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$key"
+          unset KEYSTORE_B64
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          mkdir signed
+          apk=signed/melonDS-1.0-rc-arm64.apk
+          "$signer" sign --ks "$key" --ks-key-alias "$ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$apk" candidate.apk
+          unset STORE_PASS KEY_PASS
+          "$signer" verify --print-certs "$apk" | awk '/certificate SHA-256 digest:/{print $NF}' > signed/certificate.txt
+          [[ "$(cat signed/certificate.txt)" == "${EXPECTED_CERT,,}" ]]
+          (cd signed && sha256sum *.apk >SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: melonDS-RC-signed
+          path: |
+            signed/*.apk
+            signed/certificate.txt
+            signed/SHA256SUMS
+          retention-days: 14

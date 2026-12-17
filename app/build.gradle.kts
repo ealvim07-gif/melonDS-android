@@ -68,7 +68,12 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("release")
+            if (rcNumber == null) {
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                applicationIdSuffix = ".rc"
+                signingConfig = null
+            }
         }
         getByName("debug") {
             applicationIdSuffix = if (rcNumber != null) ".rcpreview" else if (slotPreview) ".dev.slot2" else if (turboPreview) ".dev.turbo" else if (speedPreview) ".dev.speed" else if (padPreview) ".dev.pad" else if (isolatedTest) ".dev.perftest" else ".dev"
