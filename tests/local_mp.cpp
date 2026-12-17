@@ -96,6 +96,13 @@ int main() {
     assert(uploads == 60);
     assert(policy.upload(false,false,0));
     using namespace melonDS::Platform;
+    FrameUploadPolicy maximum;
+    int submitted=0;
+    for (int i=0;i<240;i++) submitted+=maximum.show(false,true,1,-1,i*1000000000LL/240);
+    assert(submitted==30);
+    assert(!maximum.show(true,true,1,-1,1000000000LL));
+    assert(maximum.show(false,true,1,-1,1000000001LL));
+    SessionMeter::measuring = &SessionMeter::player[1];
     auto* sem = Semaphore_Create();
     assert(!Semaphore_TryWait(sem));
     auto start = std::chrono::steady_clock::now();
@@ -105,7 +112,30 @@ int main() {
     std::thread wake([&]{ std::this_thread::sleep_for(5ms); Semaphore_Post(sem); });
     assert(Semaphore_TryWait(sem, 1500));
     wake.join();
+    assert(SessionMeter::player[1].semaphoreNs.load()>=9000000);
+    std::atomic<int> tokens{0};
+    auto take=[&]{ Semaphore_Wait(sem); ++tokens; };
+    std::thread a(take), b(take), c(take);
+    std::this_thread::sleep_for(3ms);
+    Semaphore_Post(sem);
+    Semaphore_Post(sem,2);
+    a.join(); b.join(); c.join();
+    assert(tokens==3 && !Semaphore_TryWait(sem));
     Semaphore_Free(sem);
+    auto* mutex=Mutex_Create();
+    std::atomic_bool held{false};
+    std::thread owner([&] {
+        Mutex_Lock(mutex);
+        held=true;
+        std::this_thread::sleep_for(5ms);
+        Mutex_Unlock(mutex);
+    });
+    while (!held) std::this_thread::yield();
+    Mutex_Lock(mutex);
+    Mutex_Unlock(mutex);
+    owner.join();
+    Mutex_Free(mutex);
+    SessionMeter::measuring=nullptr;
 
     LocalMP mp;
     u8 in[kMaxFrameSize]{}, out[15*1024]{};

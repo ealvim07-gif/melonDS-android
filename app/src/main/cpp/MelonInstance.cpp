@@ -390,6 +390,10 @@ u32 MelonInstance::runFrame()
     const auto before = SessionMeter::ns();
     const auto cyclesBefore = nds->GetSysClockCycles(0);
     if (!draw) ++meter.omitted;
+    if (hidden) ++meter.hidden;
+    if (needsRewindCapture) ++meter.rewindDraws;
+    meter.threaded = currentRenderer == Renderer::Software &&
+        static_cast<SoftRenderer&>(nds->GPU.GetRenderer3D()).IsThreaded();
     const bool sample = before < SessionMeter::benchmarkUntil.load() && frame % 29 == 0;
     NDS::FrameProbe probe{};
     const bool trace = before < SessionMeter::benchmarkUntil.load() && ATrace_isEnabled();
@@ -399,7 +403,9 @@ u32 MelonInstance::runFrame()
     const bool timed = before < SessionMeter::benchmarkUntil.load() && frame % 29 == 13
         && (draw || isRendererAccelerated) && gpuTimer.begin(meter);
     if (sample) nds->Probe = &probe;
+    SessionMeter::measuring = before < SessionMeter::benchmarkUntil.load() ? &meter : nullptr;
     u32 nLines = nds->RunFrame();
+    SessionMeter::measuring = nullptr;
     nds->Probe = nullptr;
     if (trace) ATrace_endSection();
     const auto after = SessionMeter::ns();
@@ -440,6 +446,7 @@ u32 MelonInstance::runFrame()
         renderFrame->renderFence = eglCreateSyncKHR(currentDisplay, EGL_SYNC_FENCE_KHR, nullptr);
         if (!renderFrame->renderFence) ++meter.egl;
         glFlush();
+        ++meter.uploads;
         frameQueue.pushRenderedFrame(renderFrame);
     }
     else if (renderFrame)
@@ -772,13 +779,13 @@ void MelonInstance::updateRenderer()
         case Renderer::OpenGl:
         {
             auto glRenderSettings = static_cast<OpenGlRenderSettings&>(*currentConfiguration->renderSettings);
-            static_cast<GLRenderer&>(nds->GPU.GetRenderer3D()).SetRenderSettings(glRenderSettings.betterPolygons, appliedProfile ? 1 : glRenderSettings.scale);
+            static_cast<GLRenderer&>(nds->GPU.GetRenderer3D()).SetRenderSettings(appliedProfile != 2 && glRenderSettings.betterPolygons, appliedProfile ? 1 : glRenderSettings.scale);
             break;
         }
         case Renderer::Compute:
         {
             auto computeRenderSettings = static_cast<ComputeRenderSettings&>(*currentConfiguration->renderSettings);
-            static_cast<ComputeRenderer&>(nds->GPU.GetRenderer3D()).SetRenderSettings(appliedProfile ? 1 : computeRenderSettings.scale,computeRenderSettings.highResCoordinates);
+            static_cast<ComputeRenderer&>(nds->GPU.GetRenderer3D()).SetRenderSettings(appliedProfile ? 1 : computeRenderSettings.scale, appliedProfile != 2 && computeRenderSettings.highResCoordinates);
             break;
         }
         default: __builtin_unreachable();

@@ -1,7 +1,20 @@
 // Included inside melonDS::Platform by Android and the native regression test.
+    static void lockMeasured(pthread_mutex_t* mutex) {
+        auto* meter = SessionMeter::measuring;
+        if (!meter) {
+            pthread_mutex_lock(mutex);
+            return;
+        }
+        if (pthread_mutex_trylock(mutex) == 0) return;
+        const auto start = SessionMeter::ns();
+        pthread_mutex_lock(mutex);
+        meter->mutexNs += SessionMeter::ns()-start;
+    }
+
     typedef struct
     {
         int val;
+        int waiters;
         pthread_mutex_t mutex;
         pthread_cond_t cond;
     } AndroidSemaphore;
@@ -18,6 +31,7 @@
         pthread_cond_init(&semaphore->cond, &attr);
         pthread_condattr_destroy(&attr);
         semaphore->val = 0;
+        semaphore->waiters = 0;
         return (Semaphore*) semaphore;
     }
 
@@ -32,7 +46,7 @@
     void Semaphore_Reset(Semaphore* sema)
     {
         AndroidSemaphore* semaphore = (AndroidSemaphore*) sema;
-        pthread_mutex_lock(&semaphore->mutex);
+        lockMeasured(&semaphore->mutex);
         semaphore->val = 0;
         pthread_cond_broadcast(&semaphore->cond);
         pthread_mutex_unlock(&semaphore->mutex);
@@ -41,9 +55,16 @@
     void Semaphore_Wait(Semaphore* sema)
     {
         AndroidSemaphore* semaphore = (AndroidSemaphore*) sema;
-        pthread_mutex_lock(&semaphore->mutex);
-        while (semaphore->val == 0)
-            pthread_cond_wait(&semaphore->cond, &semaphore->mutex);
+        lockMeasured(&semaphore->mutex);
+        if (!semaphore->val) {
+            auto* meter = SessionMeter::measuring;
+            const auto start = meter ? SessionMeter::ns() : 0;
+            ++semaphore->waiters;
+            while (!semaphore->val)
+                pthread_cond_wait(&semaphore->cond, &semaphore->mutex);
+            --semaphore->waiters;
+            if (meter) meter->semaphoreNs += SessionMeter::ns()-start;
+        }
 
         semaphore->val--;
         pthread_mutex_unlock(&semaphore->mutex);
@@ -54,7 +75,7 @@
     bool Semaphore_TryWait(Semaphore* sema, int timeout_ms)
     {
         AndroidSemaphore* semaphore = (AndroidSemaphore*) sema;
-        pthread_mutex_lock(&semaphore->mutex);
+        lockMeasured(&semaphore->mutex);
         if (semaphore->val == 0 && timeout_ms > 0)
         {
             // pthread_cond_timedwait uses an absolute deadline on the condition clock.
@@ -64,12 +85,17 @@
             deadline.tv_nsec += (timeout_ms % 1000) * 1000000L;
             deadline.tv_sec += deadline.tv_nsec / 1000000000L;
             deadline.tv_nsec %= 1000000000L;
+            auto* meter = SessionMeter::measuring;
+            const auto start = meter ? SessionMeter::ns() : 0;
+            ++semaphore->waiters;
             while (semaphore->val == 0)
             {
                 const int rc = pthread_cond_timedwait(&semaphore->cond, &semaphore->mutex, &deadline);
                 if (rc == ETIMEDOUT && !semaphore->val) ++timedOutWaits;
                 if (rc) break;
             }
+            --semaphore->waiters;
+            if (meter) meter->semaphoreNs += SessionMeter::ns()-start;
         }
         const bool result = semaphore->val > 0;
         if (result) --semaphore->val;
@@ -80,9 +106,12 @@
     void Semaphore_Post(Semaphore* sema, int count)
     {
         AndroidSemaphore* semaphore = (AndroidSemaphore*) sema;
-        pthread_mutex_lock(&semaphore->mutex);
+        lockMeasured(&semaphore->mutex);
         semaphore->val += count;
-        pthread_cond_broadcast(&semaphore->cond);
+        if (semaphore->waiters) {
+            if (count == 1) pthread_cond_signal(&semaphore->cond);
+            else pthread_cond_broadcast(&semaphore->cond);
+        }
         pthread_mutex_unlock(&semaphore->mutex);
     }
 
@@ -98,7 +127,7 @@
     }
 
     void Mutex_Lock(Mutex* mutex) {
-        pthread_mutex_lock((AndroidMutex*) mutex);
+        lockMeasured((AndroidMutex*) mutex);
     }
 
     void Mutex_Unlock(Mutex* mutex) {

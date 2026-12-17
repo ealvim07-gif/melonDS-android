@@ -1,3 +1,4 @@
+#include "SessionMeter.h"
 #include <cerrno>
 #include <cassert>
 #include <cstdlib>

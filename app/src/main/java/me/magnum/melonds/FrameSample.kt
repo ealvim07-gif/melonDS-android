@@ -45,6 +45,8 @@ internal class FrameSample {
         return String.format(Locale.ROOT,
             "dt=%.3fs emuFPS=%.2f presentFPS=%.2f speed=%.1f%% actual=%.3fx cpuMs=%.2f renderSubmitMs=%.2f waitMs=%.2f ",
             seconds, fps, delta(2)/seconds, speed*100, speed, delta(4)/1e6, delta(5)/1e6, delta(6)/1e6) + status + work + detail +
-            " gpuIntervalMs=$gpu gpuSamples=${delta(45)} repeats=${delta(46)}"
+            " gpuIntervalMs=$gpu gpuSamples=${delta(45)} repeats=${delta(46)}" +
+            " semaphoreMs=${delta(47)/1e6} mutexMs=${delta(48)/1e6} hidden=${delta(49)} threaded3D=${v[50]}" +
+            " published=${delta(51)} rewindDraws=${delta(52)} targetFPS=${v[53]}"
     }
 }

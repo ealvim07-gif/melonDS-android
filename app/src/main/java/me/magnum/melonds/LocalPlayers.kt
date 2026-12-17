@@ -74,7 +74,7 @@ object LocalPlayers {
     private fun prefs(context: Context) = context.getSharedPreferences("performance_v1", Context.MODE_PRIVATE)
     private fun previous(context: Context) = org.json.JSONArray(prefs(context).getString("runs", "[]") ?: "[]")
     private var mixed = false
-    private val tracked = listOf(8, 9, 18, 19, 27)
+    private val tracked = listOf(8, 9, 18, 19, 27, 50)
     private fun changed(id: Int, data: LongArray) =
         baseline.getOrNull(id)?.let { start -> tracked.any { start[it] != data[it] } } ?: true
 
@@ -173,7 +173,7 @@ object LocalPlayers {
         val now = android.os.SystemClock.elapsedRealtime()
         return "$reports\nAndroid ${android.os.Build.VERSION.SDK_INT} ${android.os.Build.MODEL} profile=$profile skip=$skip\n" +
             "epochMs; ageMs=last frame age; presentFPS=new textures only; JIT -1 pending 0 off 1 on; SRAM 0 unloaded 1 new 2 loaded\n" +
-            "cpuMs=emulator thread only; wirelessMs and paceMs included in waitMs; rasterSubmit within LCD; gpuIntervalMs=GL elapsed incl. idle, not GPU utilization\n$result\n" +
+            "cpuMs=emulator thread only; semaphoreMs and mutexMs=platform waits on that thread during benchmark, may overlap wireless; wirelessMs and paceMs included in waitMs; rasterSubmit within LCD; gpuIntervalMs=GL elapsed incl. idle, not GPU utilization\n$result\n" +
             SecondaryMelonEmulator.radioStats() + history.joinToString("\n") { (t, line) -> "sampleAgeMs=${now-t} $line" }
     }
 
