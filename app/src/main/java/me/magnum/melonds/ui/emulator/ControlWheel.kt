@@ -11,7 +11,7 @@ import android.widget.TextView
 import kotlin.math.*
 
 /** Eight focusable shortcuts and a central resume key. Index zero is north. */
-internal class ControlWheel(context: Context, labels: List<String>, private val select: (Int) -> Unit) : FrameLayout(context) {
+internal class ControlWheel(context: Context, labels: List<String>, icons: IntArray, private val select: (Int) -> Unit) : FrameLayout(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ring = RectF()
     private var pressedSector = -1
@@ -21,6 +21,11 @@ internal class ControlWheel(context: Context, labels: List<String>, private val 
         labels.forEachIndexed { i, label ->
             addView(TextView(context).apply {
                 text = label
+                if (i < icons.size) {
+                    val icon = context.getDrawable(icons[i])?.mutate()
+                    icon?.setTint(0xff152c38.toInt())
+                    setCompoundDrawables(null,icon,null,null)
+                }
                 gravity = Gravity.CENTER
                 setTextColor(0xff122632.toInt())
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -36,7 +41,15 @@ internal class ControlWheel(context: Context, labels: List<String>, private val 
         for (i in 0..8) {
             val spec = MeasureSpec.makeMeasureSpec((size*.245f).toInt(),MeasureSpec.EXACTLY)
             val label = getChildAt(i) as TextView
-            label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size * if (i == 8) .082f else .038f)
+            label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size * if (i == 8) .082f else .036f)
+            label.compoundDrawables[1]?.let { icon ->
+                val side = (size*.084f).toInt()
+                if (icon.bounds.width() != side) {
+                    icon.setBounds(0,0,side,side)
+                    label.setCompoundDrawables(null,icon,null,null)
+                    label.compoundDrawablePadding = size/120
+                }
+            }
             label.measure(spec,spec)
         }
     }

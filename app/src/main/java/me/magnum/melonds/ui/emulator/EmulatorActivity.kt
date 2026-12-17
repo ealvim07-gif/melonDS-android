@@ -1106,7 +1106,16 @@ class EmulatorActivity : AppCompatActivity() {
         dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         dialog.window?.setDimAmount(.58f)
         var handled = false
-        val wheel = ControlWheel(this,labels) { item ->
+        val icons = intArrayOf(
+            if (dual) R.drawable.ic_clock else R.drawable.ic_video,
+            android.R.drawable.ic_btn_speak_now,
+            if (canSave) android.R.drawable.ic_menu_save else R.drawable.ic_settings,
+            R.drawable.ic_refresh, R.drawable.ic_menu,
+            if (frontendInputHandler.fastForwardEnabled) android.R.drawable.ic_media_play else android.R.drawable.ic_media_ff,
+            if (canLoad) R.drawable.ic_folder else if (dual) R.drawable.ic_link else R.drawable.ic_clock,
+            R.drawable.ic_input
+        )
+        val wheel = ControlWheel(this,labels,icons) { item ->
             if (!handled) {
                 handled = true
                 dialog.dismiss()
@@ -1165,7 +1174,7 @@ class EmulatorActivity : AppCompatActivity() {
                     setBackgroundColor(0xff345668.toInt())
                     setPadding(toolHeight/2,toolHeight/3,toolHeight/2,toolHeight/3)
                 })
-                .setAdapter(GameMenuAdapter(this,options,pauseMenu.options.size)) { _, which ->
+                .setAdapter(GameMenuAdapter(this,options,pauseMenu.options)) { _, which ->
                     if (which < pauseMenu.options.size) {
                         viewModel.onPauseMenuOptionSelected(pauseMenu.options[which])
                     } else if (which == options.lastIndex - 1) {

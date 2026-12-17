@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Build all candidates in one job. Never copy the Android signing key into artifacts.
 set -euo pipefail
+preview=false
 isolated=false
 thin=false
 o3=false
 case "$MODE" in
   O2-ThinLTO) thin=true ;;
+  O2-ThinLTO-pad) thin=true; isolated=true; preview=true ;;
   O2-ThinLTO-isolated) thin=true; isolated=true ;;
   O3-ThinLTO) thin=true; o3=true ;;
   O3-ThinLTO-isolated) thin=true; o3=true; isolated=true ;;
@@ -17,13 +19,15 @@ if [[ "$isolated" == true ]]; then
     label=app/src/debug/res/values/strings.xml
     cp "$label" "$RUNNER_TEMP/label.xml"
     trap 'cp "$RUNNER_TEMP/label.xml" "$label"' EXIT
-    sed -i 's/>melonDS Dev</>melonDS Perf</' "$label"
+    name="melonDS Perf"
+    if [[ "$preview" == true ]]; then name="melonDS Pad"; fi
+    sed -i "s/>melonDS Dev</>$name</" "$label"
 fi
 mkdir -p app/src/main/assets "verified/$MODE"
 printf 'app=%s core=%s mode=arm64-%s run=%s\n' "$GITHUB_SHA" "$(git -C melonDS-android-lib rev-parse HEAD)" "$MODE" "$GITHUB_RUN_ID" >app/src/main/assets/build-revisions.txt
 chmod +x ./gradlew
 for delay in 30 90 0; do
-    if ./gradlew -PisolatedTest="$isolated" -Parm64Perf=true -Parm64Thin="$thin" -Parm64O3="$o3" --no-daemon :app:assembleGitHubProdDebug :app:testGitHubProdDebugUnitTest --tests me.magnum.melonds.PlayerSaveTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+    if ./gradlew -PpadPreview="$preview" -PisolatedTest="$isolated" -Parm64Perf=true -Parm64Thin="$thin" -Parm64O3="$o3" --no-daemon :app:assembleGitHubProdDebug :app:testGitHubProdDebugUnitTest --tests me.magnum.melonds.PlayerSaveTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
         break
     fi
     if [[ "$delay" == 0 ]] || ! grep -Eq 'Received status code (429|502|503|504)|Read timed out|Connection reset' "$RUNNER_TEMP/gradle.log"; then
@@ -37,7 +41,7 @@ apk=$(find app/build/outputs/apk -name '*.apk' -print -quit)
 aapt=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
 package=$("$aapt" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
 expected=me.magnum.melonds.dev
-if [[ "$isolated" == true ]]; then expected+=.perftest; fi
+if [[ "$preview" == true ]]; then expected+=.pad; elif [[ "$isolated" == true ]]; then expected+=.perftest; fi
 echo "$MODE package=$package"
 [[ "$package" == "$expected" ]]
 unzip -p "$apk" assets/build-revisions.txt | cmp - app/src/main/assets/build-revisions.txt

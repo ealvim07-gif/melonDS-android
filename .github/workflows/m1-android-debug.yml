@@ -72,6 +72,18 @@ jobs:
           path: verified/O2-ThinLTO-isolated/*
           if-no-files-found: error
           retention-days: 7
+      - name: Build and validate ARM64 O2-ThinLTO-pad
+        env:
+          MODE: O2-ThinLTO-pad
+        run: bash tests/arm64-variant.sh
+
+      - name: Upload O2-ThinLTO-pad
+        uses: actions/upload-artifact@v4
+        with:
+          name: melonDS-arm64-O2-ThinLTO-pad
+          path: verified/O2-ThinLTO-pad/*
+          if-no-files-found: error
+          retention-days: 7
       - name: Build and validate ARM64 O3-ThinLTO
         env:
           MODE: O3-ThinLTO
