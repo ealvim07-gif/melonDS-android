@@ -953,7 +953,7 @@ class EmulatorActivity : AppCompatActivity() {
                 withContext(Dispatchers.IO) {
                     val imported = backup?.inputStream()?.use(save::read) ?: source?.let {
                         val name = androidx.documentfile.provider.DocumentFile.fromSingleUri(applicationContext, it)?.name.orEmpty()
-                        require(name.endsWith(".sav", true) || name.endsWith(".srm", true))
+                        require(me.magnum.melonds.acceptsSave(name))
                         checkNotNull(contentResolver.openInputStream(it)).use(save::read)
                     }
                     check(LocalPlayers.open(rom, save, mode, imported, confirmed))

@@ -6,6 +6,16 @@ import java.io.File
 import java.nio.file.Files
 
 class PlayerSaveTest {
+    @Test fun existingSaveNames() {
+        assertTrue(acceptsSave("outro nome.SAV"))
+        assertTrue(acceptsSave("a.SrM"))
+        assertFalse(acceptsSave("a.sav.bak"))
+        val names = listOf("Gold.SAV", "Gold.sav", "Silver.sav")
+        assertEquals("Gold.sav", matchingSave("Gold.sav", names))
+        assertEquals("Gold.SAV", matchingSave("gold.sav", listOf("Gold.SAV")))
+        assertNull(matchingSave("HG.sav", names))
+        assertTrue(runCatching { matchingSave("gold.sav", names) }.isFailure)
+    }
     @Test fun wheelMatchesTouchDirections() {
         val points = listOf(0 to -35, 25 to -25, 35 to 0, 25 to 25, 0 to 35, -25 to 25, -35 to 0, -25 to -25, 0 to 0)
         points.forEachIndexed { i, (x,y) -> assertEquals(i, me.magnum.melonds.ui.emulator.sector(x.toFloat(),y.toFloat(),100f)) }

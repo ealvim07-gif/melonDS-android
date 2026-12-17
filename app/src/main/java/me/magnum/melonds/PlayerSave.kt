@@ -58,3 +58,13 @@ internal class PlayerSave(val file: File, val code: Int, val size: Int) {
         }
     }
 }
+
+internal fun acceptsSave(name: String): Boolean =
+    name.endsWith(".sav", true) || name.endsWith(".srm", true)
+
+internal fun matchingSave(expected: String, names: List<String>): String? {
+    val exact = names.filter { it == expected }
+    val matches = exact.ifEmpty { names.filter { it.equals(expected, true) } }
+    if (matches.size > 1) throw me.magnum.melonds.impl.emulator.SramLoadException("Vários saves com o mesmo nome. Selecione o arquivo nos detalhes do jogo.")
+    return matches.singleOrNull()
+}
