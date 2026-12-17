@@ -8,7 +8,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.*
-import me.magnum.melonds.acceptsSave
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.impl.emulator.ImportedSram
 import me.magnum.melonds.ui.common.preference.ActionLauncherItem
@@ -53,14 +52,14 @@ internal fun SaveImportItem(rom: Rom) {
             val name = withContext(Dispatchers.IO) {
                 runCatching { DocumentFile.fromSingleUri(context, uri)?.name }.getOrNull()
             }
-            if (name == null || !acceptsSave(name)) {
-                notifyUser("Escolha um arquivo .sav ou .srm, não um estado do emulador.")
+            if (name == null || !me.magnum.melonds.VerifiedBackup.accepts(name)) {
+                notifyUser("Escolha um arquivo .sav, .srm ou ZIP, não um estado do emulador.")
                 return@launch
             }
             AlertDialog.Builder(context)
                 .setTitle("Usar $name em ${rom.fileName}?")
                 .setMessage("Confira a versão do jogo. O tamanho sozinho não garante compatibilidade. O progresso ficará numa cópia interna deste aplicativo. O arquivo original e as cópias anteriores serão preservados.")
-                .setPositiveButton("Importar cópia") { _, _ -> update { store.importCopy(uri) } }
+                .setPositiveButton("Importar cópia") { _, _ -> update { store.importCopy(uri, name) } }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
     }
@@ -87,7 +86,7 @@ internal fun SaveImportItem(rom: Rom) {
             enabled = !busy, onLaunchAction = { export.launch("Player1.sav") })
     }
     ActionLauncherItem(
-        name = "Player 1 · Importar save (.sav ou .srm)",
+        name = "Player 1 · Importar save (.sav, .srm ou ZIP)",
         value = if (busy) "Aguarde…" else status,
         onLaunchAction = {
             if (!busy) scope.launch {

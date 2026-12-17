@@ -1,3 +1,4 @@
+#include "WorkHistogram.h"
 #include <cerrno>
 #include "FrameUploadPolicy.h"
 #include "LocalSession.h"

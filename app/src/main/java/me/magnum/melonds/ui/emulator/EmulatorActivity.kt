@@ -963,7 +963,7 @@ class EmulatorActivity : AppCompatActivity() {
             .setItems(options.toTypedArray()) { _, i ->
                 when {
                     i == options.lastIndex -> AlertDialog.Builder(this).setTitle("Restaurar progresso")
-                        .setMessage("Extraia o ZIP. Na engrenagem da ROM, escolha Importar save para P1 ou Pal Park para GBA. Para P2, abra a ROM secundária e escolha Importar. Use o jogo e a versão correspondentes. A pasta padrão só localiza arquivos com o nome esperado.")
+                        .setMessage("Escolha o mesmo ZIP para cada jogador. A verificação é automática. Na engrenagem da ROM, escolha Importar save para P1 ou Pal Park para GBA. Para P2, abra a ROM secundária e escolha Importar. Use o jogo e a versão correspondentes. A pasta padrão só localiza arquivos com o nome esperado.")
                         .setPositiveButton("Fechar", null).show()
                     i == 4 -> {
                         if (LocalPlayers.paired()) Toast.makeText(this, "Saia da comunicação local primeiro.", Toast.LENGTH_LONG).show()
@@ -1022,8 +1022,7 @@ class EmulatorActivity : AppCompatActivity() {
                 withContext(Dispatchers.IO) {
                     val imported = backup?.inputStream()?.use(save::read) ?: source?.let {
                         val name = androidx.documentfile.provider.DocumentFile.fromSingleUri(applicationContext, it)?.name.orEmpty()
-                        require(me.magnum.melonds.acceptsSave(name))
-                        checkNotNull(contentResolver.openInputStream(it)).use(save::read)
+                        me.magnum.melonds.VerifiedBackup.open(applicationContext, it, name, "Player2.sav", save.size).use(save::read)
                     }
                     check(LocalPlayers.open(rom, save, mode, imported, confirmed))
                 }
@@ -1068,7 +1067,7 @@ class EmulatorActivity : AppCompatActivity() {
                 pendingSave = save
                 pendingRom = uri
                 val exists = save.file.length() > 0
-                val options = arrayOf("Continuar save do Player 2", "Copiar save do Player 1", "Importar .sav ou .srm", "Iniciar novo jogo", "Restaurar cópia de segurança")
+                val options = arrayOf("Continuar save do Player 2", "Copiar save do Player 1", "Importar .sav, .srm ou ZIP", "Iniciar novo jogo", "Restaurar cópia de segurança")
                 val available = options.indices.filter { it == 3 || (it == 4 && save.backups().isNotEmpty()) || (it == 0 && exists) || (it in 1..2 && save.size > 0) }
                 AlertDialog.Builder(this@EmulatorActivity)
                     .setTitle("Player 2 · Save interno")

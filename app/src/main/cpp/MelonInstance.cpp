@@ -1,3 +1,4 @@
+#include "WorkHistogram.h"
 #include "LocalSession.h"
 #include <ctime>
 #include <android/trace.h>
@@ -45,6 +46,7 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
 {
     // Software renderer is always used during initialisation. Actual renderer will be set of first frame run
     SessionMeter::player[instanceId].reset();
+    SessionMeter::histogram[instanceId].clear();
     currentRenderer = Renderer::Software;
     isRenderConfigurationDirty = true;
     inputMask = 0xFFF;
@@ -499,7 +501,7 @@ u32 MelonInstance::runFrame()
 #endif
     const auto work = SessionMeter::ns() - renderStart;
     uploads.observe(work);
-    if (benchmarking) meter.work.add(work);
+    if (benchmarking) SessionMeter::histogram[instanceId].add(work);
     meter.cpu += SessionMeter::ns(CLOCK_THREAD_CPUTIME_ID) - cpuStart;
     meter.last = SessionMeter::ns();
     ++meter.frames;

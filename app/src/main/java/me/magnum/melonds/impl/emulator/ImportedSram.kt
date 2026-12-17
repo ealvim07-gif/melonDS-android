@@ -30,7 +30,7 @@ internal class ImportedSram(private val context: Context, private val rom: Uri) 
         check(prefs.edit().putString(key, file?.name).commit())
     }
 
-    fun importCopy(source: Uri) {
+    fun importCopy(source: Uri, name: String) {
         val resolver = context.contentResolver
         val code = DataInputStream(requireNotNull(resolver.openInputStream(rom))).use {
             it.readFully(ByteArray(12))
@@ -40,7 +40,7 @@ internal class ImportedSram(private val context: Context, private val rom: Uri) 
         require(size > 0) { "Não foi possível confirmar o tamanho. Use uma ROM .nds descompactada e reconhecida." }
         check(directory.isDirectory || directory.mkdirs())
         val save = PlayerSave(File(directory, "${UUID.randomUUID()}.sav"), code, size)
-        val data = requireNotNull(resolver.openInputStream(source)).use {
+        val data = me.magnum.melonds.VerifiedBackup.open(context, source, name, "Player1.sav", size).use {
             try { save.read(it) } catch (_: IllegalArgumentException) {
                 throw IllegalArgumentException("Save vazio ou incompatível. Esperados $size bytes.")
             }

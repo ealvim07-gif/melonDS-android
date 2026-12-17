@@ -32,6 +32,23 @@ class PlayerSaveTest {
         val data = mapOf("Player1.sav" to byteArrayOf(1,2), "Player2.sav" to byteArrayOf(3,4), "GBA.sav" to byteArrayOf(5,6))
         val output = java.io.ByteArrayOutputStream()
         VerifiedBackup.encode(output, data, true)
+        val staged = File.createTempFile("backup", ".zip")
+        try {
+            staged.writeBytes(output.toByteArray())
+            for ((name, bytes) in data) assertArrayEquals(bytes, VerifiedBackup.restore(staged, name, 2))
+            assertTrue(runCatching { VerifiedBackup.restore(staged, "Player1.sav", 3) }.isFailure)
+            assertTrue(runCatching { VerifiedBackup.restore(staged, "missing.sav", 0) }.isFailure)
+            staged.writeBytes(output.toByteArray().copyOf(24))
+            assertTrue(runCatching { VerifiedBackup.restore(staged, "Player1.sav", 2) }.isFailure)
+            java.util.zip.ZipOutputStream(staged.outputStream()).use { zip ->
+                for (name in listOf("Player1.sav", "manifest.txt")) {
+                    zip.putNextEntry(java.util.zip.ZipEntry(name))
+                    zip.write(byteArrayOf(1,2))
+                    zip.closeEntry()
+                }
+            }
+            assertTrue(runCatching { VerifiedBackup.restore(staged, "Player1.sav", 2) }.isFailure)
+        } finally { staged.delete() }
         val restored = mutableMapOf<String, ByteArray>()
         java.util.zip.ZipInputStream(output.toByteArray().inputStream()).use { zip ->
             while (true) {

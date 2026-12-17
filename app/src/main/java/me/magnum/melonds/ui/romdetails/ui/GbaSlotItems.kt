@@ -12,7 +12,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.*
 import me.magnum.melonds.GbaSaves
-import me.magnum.melonds.acceptsSave
 import me.magnum.melonds.domain.model.rom.Rom
 import me.magnum.melonds.domain.model.rom.config.RomGbaSlotConfig
 import me.magnum.melonds.ui.common.preference.ActionLauncherItem
@@ -68,14 +67,14 @@ internal fun GbaSlotItems(rom: Rom, model: RomGbaSlotConfigUiModel, update: (Rom
     val pickSave = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && cart != null && store != null) {
             val name = DocumentFile.fromSingleUri(context, uri)?.name.orEmpty()
-            if (!acceptsSave(name)) message("Escolha o .sav ou .srm de GBA.")
+            if (!me.magnum.melonds.VerifiedBackup.accepts(name)) message("Escolha o .sav, .srm ou ZIP de GBA.")
             else AlertDialog.Builder(context).setTitle("Importar $name?")
                 .setMessage("Confira se pertence a ${model.gbaRomPath}. A migração altera a cópia interna. O arquivo de origem fica intacto. Use o save normal do jogo, sem carregar estados antigos durante a transferência.")
                 .setPositiveButton("Criar cópia") { _, _ ->
                     task("Falha ao importar. Pokémon de GBA requer save de 128 KiB, com ou sem 16 bytes de relógio.") {
                         val copy = withContext(Dispatchers.IO) {
                             val code = context.cartCode(cart)
-                            requireNotNull(resolver.openInputStream(uri)).use { store.importCopy(code, it) }
+                            me.magnum.melonds.VerifiedBackup.open(context, uri, name, "GBA.sav", 0).use { store.importCopy(code, it) }
                         }
                         update(RomConfigUpdateEvent.GbaSavePathUpdate(copy))
                         message("Cópia pronta para o próximo início em modo DS.")
@@ -97,7 +96,7 @@ internal fun GbaSlotItems(rom: Rom, model: RomGbaSlotConfigUiModel, update: (Rom
     ActionLauncherItem(name = "Cartucho GBA · encontros especiais", value = model.gbaRomPath ?: "Selecionar .gba", enabled = !busy,
         onLaunchAction = { pickCart.launch(arrayOf("*/*")) })
     if (store != null) {
-        ActionLauncherItem(name = "Pal Park · save de GBA", value = model.gbaSavePath ?: "Somente cartucho · importar .sav ou .srm", enabled = !busy,
+        ActionLauncherItem(name = "Pal Park · save de GBA", value = model.gbaSavePath ?: "Somente cartucho · importar .sav, .srm ou ZIP", enabled = !busy,
             onLaunchAction = {
                 task("Não foi possível listar as cópias.") {
                     val files = withContext(Dispatchers.IO) { store.copies() }

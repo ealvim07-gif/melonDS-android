@@ -107,6 +107,6 @@ por segundo. A opção Geral mantém a preferência anterior.
 Fora do pareamento o DS oculto mantém 60 FPS. Com os dois rádios ativos,
 ambos seguem o alvo do jogador visível. O modo geral ilimitado passa a 2×
 enquanto pareado. Três quadros consecutivos de um DS com novos timeouts
-ativam fallback=1 para os dois até religar o avanço ou reconectar.
+ativam fallback=1. O par tenta acelerar após 180 quadros limpos de cada jogador, com espera progressiva até 1440 quadros em falhas repetidas.
 Compare targetFPS com actual e emuFPS. A proteção não garante estabilidade.
 Teste 2× primeiro, com cópias dos saves e sem troca de itens importantes.

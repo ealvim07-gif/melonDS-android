@@ -9,29 +9,7 @@
 
 namespace SessionMeter {
 using Counter = std::atomic<int64_t>;
-// Cumulative distribution of runFrame work only. Last bucket is >100 ms.
-struct WorkHistogram {
-    Counter bins[101]{};
-    void clear() { for (auto& v : bins) v.store(0, std::memory_order_relaxed); }
-    void add(int64_t ns) {
-        if (ns <= 0) return;
-        const auto bucket = (ns-1)/1000000;
-        bins[bucket < 100 ? bucket : 100].fetch_add(1, std::memory_order_relaxed);
-    }
-    int p95() const {
-        int64_t values[101], total = 0;
-        for (int i=0;i<=100;i++) {
-            values[i] = bins[i].load(std::memory_order_relaxed);
-            total += values[i];
-        }
-        if (!total) return 0;
-        int64_t rank = total - total/20;
-        for (int i=0;i<=100;i++) if ((rank-=values[i])<=0) return i+1;
-        return 0;
-    }
-};
 struct Player {
-    WorkHistogram work;
     Counter semaphoreNs{}, mutexNs{}, hidden{}, threaded{}, uploads{}, rewindDraws{};
     Counter gpuNs{}, gpuSamples{}, repeats{};
     Counter omitted{}, wireless{}, pacing{}, compiles{}, invalidations{}, fastMem{-1}, block{-1};
@@ -40,7 +18,6 @@ struct Player {
     Counter drops{}, timeouts{}, acks{}, egl{}, jni{}, writes{}, errors{};
     std::atomic<int> jit{-1}, renderer{-1}, loaded{0};
     void reset() {
-        work.clear();
         semaphoreNs=0; mutexNs=0; hidden=0; threaded=0; uploads=0; rewindDraws=0;
         gpuNs=0; gpuSamples=0; repeats=0;
         omitted=0; wireless=0; pacing=0; compiles=0; invalidations=0; fastMem=-1; block=-1;

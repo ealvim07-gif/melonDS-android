@@ -288,6 +288,7 @@ static void verifyGbaSlot() {
 int main() {
     LocalMP mp;
     linkMP=&mp;
+    const bool stress = getenv("RC_RADIO_STRESS") != nullptr;
     verifyGbaSlot();
     assert(flashWrites == 1);
     verifyObjects();
@@ -298,9 +299,11 @@ int main() {
     if (getenv("DISPLAY_ONLY")) return 0;
     int ids[]={0,1};
     for(bool jit: {false,true}) for(int count: {1,2}) {
+        if (stress && (!jit || count!=2)) continue;
         auto a=boot(ids[0],jit);
         auto b=count==2 ? boot(ids[1],jit) : nullptr;
         for (int target: {60,120,180,240,480,960,0}) {
+            if (stress && target!=0) continue;
             auto run=[&](NDS& ds) {
                 auto start=std::chrono::steady_clock::now();
                 for(int i=1;i<=60;i++){
@@ -334,6 +337,8 @@ int main() {
             assert(memcmp(a->Wifi.GetMAC(), b->Wifi.GetMAC(),6)!=0);
             SessionMeter::pair(true);
             for(int factor:{1,2,8,16}) {
+                if (stress && factor<8) continue;
+                const int frames = stress ? 1800 : 90;
                 LocalSession::fastForward = factor != 1;
                 if (factor != 1) {
                     assert(LocalSession::setFactor(0,factor));
@@ -342,7 +347,7 @@ int main() {
                 const int limit=60*factor;
                 auto begin=Platform::GetUSCount();
                 auto advance=[=](NDS& ds, int id) {
-                    for (int i=0;i<90;++i) {
+                    for (int i=0;i<frames;++i) {
                         if (!id) LocalSession::showSecond=(i/5)%2;
                         ds.GPU.OmitDisplay=(i/5)%2!=id;
                         ds.SPU.DiscardHostOutput=id==1;
@@ -361,8 +366,8 @@ int main() {
                 peer.join();
                 assert(radio[0] && radio[1]);
                 assert(a->GetSysClockCycles(0)==b->GetSysClockCycles(0));
-                printf("radio paired jit=%d target=%d switches=17 fps=%.2f paceMs=%.2f/%.2f\n",jit,limit,
-                    90e6/(Platform::GetUSCount()-begin),SessionMeter::player[0].pacing.exchange(0)/1e6,
+                printf("radio paired jit=%d target=%d switches=%d fps=%.2f paceMs=%.2f/%.2f\n",jit,limit,
+                    frames/5-1, frames*1e6/(Platform::GetUSCount()-begin),SessionMeter::player[0].pacing.exchange(0)/1e6,
                     SessionMeter::player[1].pacing.exchange(0)/1e6);
                 checkLink(a->Wifi,b->Wifi,42+factor);
                 checkLink(b->Wifi,a->Wifi,73+factor);

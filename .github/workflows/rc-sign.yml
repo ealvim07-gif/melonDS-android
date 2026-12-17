@@ -36,7 +36,7 @@ jobs:
           mkdir -p app/src/main/assets
           printf 'app=%s core=%s mode=arm64-%s run=%s\n' "$GITHUB_SHA" "$(git -C melonDS-android-lib rev-parse HEAD)" "$MODE" "$GITHUB_RUN_ID" >app/src/main/assets/build-revisions.txt
           chmod +x gradlew
-          ./gradlew -PrcNumber="$GITHUB_RUN_NUMBER" -Parm64Perf=true -Parm64Thin=true -Parm64O3=true --no-daemon :app:assembleGitHubProdRelease
+          ./gradlew -PrcNumber="$GITHUB_RUN_NUMBER" -Parm64Perf=true -Parm64Thin=true -Parm64O3=true --no-daemon :app:assembleGitHubProdRelease :app:testGitHubProdReleaseUnitTest --tests me.magnum.melonds.PlayerSaveTest
           python3 tests/native-flags.py
           python3 tests/check-apk.py
           apk=$(find app/build/outputs/apk -name '*unsigned.apk' -print -quit)

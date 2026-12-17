@@ -28,7 +28,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
-      - run: bash tests/build-host.sh
+      - run: bash tests/build-host.sh "$RUNNER_TEMP/core-obj"
+      - name: Radio pacing stress (two JIT cores, 1800 frames per target)
+        run: RC_RADIO_STRESS=1 timeout 90 "$RUNNER_TEMP/core-obj/dual"
   build:
     name: Build GitHub Prod Debug APK (ARM64)
     runs-on: ubuntu-latest
