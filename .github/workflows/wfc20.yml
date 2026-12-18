@@ -20,6 +20,7 @@ jobs:
           distribution: zulu
           java-version: '21'
           cache: gradle
+      - run: javac -d "$RUNNER_TEMP" app/src/main/java/me/magnum/melonds/WfcVisit.java tests/VisitCheck.java
       - uses: android-actions/setup-android@v4
       - run: |
           yes | sdkmanager --licenses >/dev/null
