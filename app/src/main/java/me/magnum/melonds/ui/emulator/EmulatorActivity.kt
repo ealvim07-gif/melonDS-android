@@ -116,6 +116,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class EmulatorActivity : AppCompatActivity() {
     companion object {
+        val wfcRunning = java.util.concurrent.atomic.AtomicInteger()
         const val KEY_ROM = "rom"
         const val KEY_PATH = "PATH"
         const val KEY_URI = "uri"
@@ -296,6 +297,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        wfcRunning.incrementAndGet()
         handler = Handler(mainLooper)
         lifecycleOwnerProvider.setCurrentLifecycleOwner(this)
         binding = ActivityEmulatorBinding.inflate(layoutInflater)
@@ -1496,6 +1498,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        wfcRunning.decrementAndGet()
         emulatorMotionManager.stop()
         frameRenderCoordinator.stop()
         presentation?.dismiss()
