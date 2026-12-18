@@ -1197,7 +1197,7 @@ class EmulatorActivity : AppCompatActivity() {
     private fun quickSettings() {
         if (!viewModel.emulatorState.value.isRunning() || activeOverlays.hasActiveOverlays()) return
         val items = arrayOf("Perfis de desempenho e frameskip", "Configurações · JIT, renderizador e avanço rápido",
-            "Medir por 30 segundos", "Resultados e configuração ativa", "Exportar diagnóstico TXT", "Menu circular do jogo", "Avanço rápido · P1 ${speedLabel(0)} / P2 ${speedLabel(1)}", "Central de saves e backups", "Dream World · visita local")
+            "Medir por 30 segundos", "Resultados e configuração ativa", "Exportar diagnóstico TXT", "Menu circular do jogo", "Avanço rápido · P1 ${speedLabel(0)} / P2 ${speedLabel(1)}", "Central de saves e backups", "Dream World · visita local", "C-Gear · configurar Game Sync")
         AlertDialog.Builder(this).setTitle("Emulador · " + LocalPlayers.profileName())
             .setItems(items) { _, index ->
                 when (index) {
@@ -1213,6 +1213,10 @@ class EmulatorActivity : AppCompatActivity() {
                     }
                     3 -> AlertDialog.Builder(this).setTitle("Desempenho")
                         .setMessage(LocalPlayers.summary(applicationContext)).setPositiveButton("Fechar", null).show()
+                    9 -> AlertDialog.Builder(this)
+                        .setTitle("Game Sync • servidor no celular")
+                        .setMessage("Inicie Cgear22.sh no Termux e mantenha o servidor aberto. Desative a VPN Kaeru. Na conexão do DS mantenha o IP automático e use DNS primário 10.64.0.1. Não altere o gateway.\n\nNo C-Gear, escolha Online → Game Sync. Depois de adormecer, abra WFC Reborn 2.2 → Dream World → C-Gear. Acorde pelo mesmo menu Online. Para GTS ou eventos restaure o DNS automático.")
+                        .setPositiveButton("Entendi", null).show()
                     8 -> visitDreamWorld()
                     7 -> saveCenter()
                     6 -> speedOptions()

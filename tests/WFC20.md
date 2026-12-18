@@ -7,3 +7,6 @@ Abra o jogo pelo início, Continue, C-Gear → Wireless → Entralink → Entré
 
 ## 2.1 • Atalho local
 Pacotes separados wfc21 e v21. Salve e encerre a conexão no jogo. Pela engrenagem do emulador, escolha Dream World · visita local com apenas P1. A opção encerra a partida após confirmação. O perfil de rede é específico de cada instalação. Mantenha a instalação que já funciona para rede e não apague a identidade WFC. O firmware interno passa a gravar wfcsettings.bin por arquivo temporário, sincronização e substituição atômica. Uma reinstalação não herda credenciais. O modo local não exige autenticação de rede.
+
+## 2.2 • C-Gear experimental
+O DNS manual 10.64.0.1 no perfil melonAP utiliza o gateway virtual do DS. A versão compilada com MELONDS_CGEAR_LOCAL traduz UDP 53 e TCP 80/443 desse endereço para 15353, 18080 e 18443 no loopback. GameSpy 29900 mantém a porta. Não há tradução para IP público nem mudança no multiplayer local. Restaure DNS automático para outros serviços. A nova opção da engrenagem explica a configuração. A visita local continua separada do caminho nativo. Verificação no White 2 físico pendente.

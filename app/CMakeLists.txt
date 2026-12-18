@@ -22,6 +22,11 @@ add_subdirectory(${ANDROID-CPP}/enet ./enet)
 target_include_directories(enet INTERFACE ${ANDROID-CPP}/enet/include)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/${CORE-LIB}/cmake")
 add_subdirectory(${CORE-LIB}/src/net ./net-utils)
+if(TARGET slirp)
+    target_compile_definitions(slirp PRIVATE MELONDS_CGEAR_LOCAL=1)
+else()
+    message(FATAL_ERROR "C-Gear requires bundled libslirp")
+endif()
 
 add_library(
         melonDS-android-frontend

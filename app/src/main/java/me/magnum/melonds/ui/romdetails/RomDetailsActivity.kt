@@ -54,7 +54,7 @@ class RomDetailsActivity : AppCompatActivity() {
             catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
             catch (ex: Exception) {
                 report(if (ex is IllegalArgumentException && ex.stackTrace.firstOrNull()?.className?.startsWith("me.magnum.melonds") == true)
-                    ex.message ?: "Visita interrompida." else "Confira o save de P1, a ROM descompactada e a instalação do WFC Reborn 2.1.")
+                    ex.message ?: "Visita interrompida." else "Confira o save de P1, a ROM descompactada e a instalação do WFC Reborn 2.2.")
             } finally { visiting = false }
         }
     }
@@ -95,10 +95,10 @@ class RomDetailsActivity : AppCompatActivity() {
                 ticket = java.util.UUID.randomUUID().toString()
                 hash = digest(bytes)
                 try {
-                    island.launch(Intent("lab.reborn.VISIT").setClassName("lab.reborn.v21", "lab.reborn.Main")
+                    island.launch(Intent("lab.reborn.VISIT").setClassName("lab.reborn.v22", "lab.reborn.Main")
                         .putExtra("ticket", ticket).putExtra("buddy", labels[index]))
                 } catch (_: android.content.ActivityNotFoundException) {
-                    report("Instale o WFC Reborn 2.1 para visitar a ilha.")
+                    report("Instale o WFC Reborn 2.2 para visitar a ilha.")
                 }
             }.setNegativeButton("Cancelar", null).show()
     }
