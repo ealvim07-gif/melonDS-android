@@ -7,6 +7,7 @@ on:
       - mp/dual-session
       - perf/dual-core
       - rc/1.0
+      - feature/wfc20
     paths-ignore:
       - '**.md'
   workflow_dispatch:
@@ -32,6 +33,7 @@ jobs:
       - name: Radio pacing stress (two JIT cores, 1800 frames per target)
         run: RC_RADIO_STRESS=1 timeout 90 "$RUNNER_TEMP/core-obj/dual"
   build:
+    if: github.ref != 'refs/heads/feature/wfc20'
     name: Build GitHub Prod Debug APK (ARM64)
     runs-on: ubuntu-latest
     steps:
@@ -211,3 +213,45 @@ jobs:
           path: verified/O2-isolated/*
           if-no-files-found: error
           retention-days: 7
+
+  bridge:
+    if: github.ref == 'refs/heads/feature/wfc20'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '21'
+          cache: gradle
+      - run: javac -d "$RUNNER_TEMP" app/src/main/java/me/magnum/melonds/WfcVisit.java tests/VisitCheck.java
+      - uses: android-actions/setup-android@v4
+      - run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "ndk;28.0.13004108" "cmake;3.22.1"
+      - name: Build and verify ARM64
+        env:
+          MODE: O3-ThinLTO-rc
+        run: bash tests/arm64-variant.sh
+      - name: Publish only verified APK to a dedicated download branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          dir=$(mktemp -d)
+          cp verified/O3-ThinLTO-rc/*.apk "$dir/melonDS-WFC-2.0.apk"
+          cd "$dir"
+          sha256sum *.apk | tee SHA256SUMS
+          printf 'Source https://github.com/%s/tree/%s\nDevelopment build, Android ARM64. See tests/WFC20.md in source.\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" >README.md
+          git init -b "download-wfc20-$GITHUB_RUN_ID"
+          git add README.md SHA256SUMS melonDS-WFC-2.0.apk
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Verified WFC preview'
+          gh auth setup-git
+          git push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/download-wfc20-$GITHUB_RUN_ID"
+      - run: bash tests/run-local-mp.sh
