@@ -22,7 +22,7 @@ class SramProvider(
         }
     }
 
-    private fun resolve(rom: Rom): Uri {
+    internal fun resolve(rom: Rom, existingOnly: Boolean = false): Uri {
         ImportedSram(context, rom.uri).active()?.let { return Uri.fromFile(it) }
         val rootDirUri = settingsRepository.getSaveFileDirectory(rom)
 
@@ -42,6 +42,7 @@ class SramProvider(
         val resolved = if (sramDocument != null) {
             sramDocument.uri
         } else {
+            if (existingOnly) throw SramLoadException("Salve uma vez dentro do jogo e saia.")
             if (known.contains(owner)) {
                 throw SramLoadException("Save anterior indisponível. Restaure o acesso ou importe uma cópia.")
             }

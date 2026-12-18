@@ -116,6 +116,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class EmulatorActivity : AppCompatActivity() {
     companion object {
+        val wfcRunning = java.util.concurrent.atomic.AtomicInteger()
         const val KEY_ROM = "rom"
         const val KEY_PATH = "PATH"
         const val KEY_URI = "uri"
@@ -296,6 +297,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        wfcRunning.incrementAndGet()
         handler = Handler(mainLooper)
         lifecycleOwnerProvider.setCurrentLifecycleOwner(this)
         binding = ActivityEmulatorBinding.inflate(layoutInflater)
@@ -539,6 +541,11 @@ class EmulatorActivity : AppCompatActivity() {
                         EmulatorUiEvent.CloseEmulator -> {
                             choreographerFrameRenderer.stopRendering()
                             presentation?.dismiss()
+                            visitAfterStop?.let { rom ->
+                                visitAfterStop = null
+                                startActivity(Intent(this@EmulatorActivity, me.magnum.melonds.ui.romdetails.RomDetailsActivity::class.java)
+                                    .putExtra(KEY_ROM, RomParcelable(rom)).putExtra("islandAfterStop", true))
+                            }
                             finish()
                         }
                         is EmulatorUiEvent.OpenScreen.CheatsScreen -> {
@@ -566,6 +573,7 @@ class EmulatorActivity : AppCompatActivity() {
                             showAchievementList.value = true
                         }
                         EmulatorUiEvent.ShowPendingSubmissionsDialog -> {
+                            visitAfterStop = null
                             activeOverlays.addActiveOverlay(EmulatorOverlay.PENDING_SUBMISSION_CONFIRM_EXIT)
                             showPendingSubmissionsDialog.value = true
                         }
@@ -1167,10 +1175,29 @@ class EmulatorActivity : AppCompatActivity() {
             .setPositiveButton("Fechar", null).show()
     }
 
+    private var visitAfterStop: Rom? = null
+
+    private fun visitDreamWorld() {
+        val game = viewModel.emulatorState.value as? EmulatorState.RunningRom
+        if (game == null || LocalPlayers.active) {
+            Toast.makeText(this, "Use uma ROM de White 2 ou Black 2 com apenas o Player 1.", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Dream World • visita local")
+            .setMessage("Salve dentro do jogo e termine qualquer conexão. Esta opção encerra a partida e abre sua equipe. Progresso não salvo será perdido. Não entre no Game Sync Online e não apague os dados Wi-Fi.")
+            .setNegativeButton("Voltar ao jogo", null)
+            .setPositiveButton("Já salvei • sair e visitar") { _, _ ->
+                if (!LocalPlayers.active && viewModel.emulatorState.value == game) {
+                    visitAfterStop = game.rom
+                    viewModel.exitEmulator()
+                }
+            }.show()
+    }
+
     private fun quickSettings() {
         if (!viewModel.emulatorState.value.isRunning() || activeOverlays.hasActiveOverlays()) return
         val items = arrayOf("Perfis de desempenho e frameskip", "Configurações · JIT, renderizador e avanço rápido",
-            "Medir por 30 segundos", "Resultados e configuração ativa", "Exportar diagnóstico TXT", "Menu circular do jogo", "Avanço rápido · P1 ${speedLabel(0)} / P2 ${speedLabel(1)}", "Central de saves e backups")
+            "Medir por 30 segundos", "Resultados e configuração ativa", "Exportar diagnóstico TXT", "Menu circular do jogo", "Avanço rápido · P1 ${speedLabel(0)} / P2 ${speedLabel(1)}", "Central de saves e backups", "Dream World · visita local")
         AlertDialog.Builder(this).setTitle("Emulador · " + LocalPlayers.profileName())
             .setItems(items) { _, index ->
                 when (index) {
@@ -1186,6 +1213,7 @@ class EmulatorActivity : AppCompatActivity() {
                     }
                     3 -> AlertDialog.Builder(this).setTitle("Desempenho")
                         .setMessage(LocalPlayers.summary(applicationContext)).setPositiveButton("Fechar", null).show()
+                    8 -> visitDreamWorld()
                     7 -> saveCenter()
                     6 -> speedOptions()
                     5 -> viewModel.pauseEmulator(true)
@@ -1496,6 +1524,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        wfcRunning.decrementAndGet()
         emulatorMotionManager.stop()
         frameRenderCoordinator.stop()
         presentation?.dismiss()

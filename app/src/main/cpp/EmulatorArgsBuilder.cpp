@@ -201,7 +201,7 @@ Firmware generateFirmware(const EmulatorConfiguration& configuration, int type, 
     {// If we have Wi-fi settings to load...
         constexpr unsigned TOTAL_WFC_SETTINGS_SIZE = 3 * (sizeof(Firmware::WifiAccessPoint) + sizeof(Firmware::ExtendedWifiAccessPoint));
 
-        if (!FileRead(firmware.GetExtendedAccessPointPosition(), TOTAL_WFC_SETTINGS_SIZE, 1, f))
+        if (FileLength(f) != TOTAL_WFC_SETTINGS_SIZE || FileRead(firmware.GetExtendedAccessPointPosition(), TOTAL_WFC_SETTINGS_SIZE, 1, f) != 1)
         { // If we couldn't read the Wi-fi settings from this file...
             Log(Warn, "Failed to read Wi-fi settings from \"%s\"; using defaults instead\n", kWifiSettingsPath.c_str());
 
@@ -221,8 +221,8 @@ Firmware generateFirmware(const EmulatorConfiguration& configuration, int type, 
                 Firmware::ExtendedWifiAccessPoint(),
             };
             firmware.UpdateChecksums();
-            CloseFile(f);
         }
+        CloseFile(f);
     }
 
     customizeFirmware(configuration, firmware, true, instanceId);

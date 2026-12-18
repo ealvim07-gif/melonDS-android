@@ -42,6 +42,19 @@ internal class ImportedSram(private val context: Context, private val rom: Uri) 
     }
 
     fun previousCopies() = me.magnum.melonds.otherPlayerCopies(directory, identify().second)
+    fun activateVisit(bytes: ByteArray, stillCurrent: () -> Boolean) {
+        val (code, size) = identify()
+        require(size == 524288 && bytes.size == size)
+        check(directory.isDirectory || directory.mkdirs())
+        val save = PlayerSave(File(directory, "${UUID.randomUUID()}.sav"), code, size)
+        check(save.install(bytes, false) { save.file.readBytes().contentEquals(bytes) })
+        if (!stillCurrent()) {
+            save.file.delete()
+            throw IllegalArgumentException("O jogo ou save mudou durante a entrega.")
+        }
+        select(save.file)
+    }
+
 
     fun importCopy(source: Uri, name: String) {
         val resolver = context.contentResolver

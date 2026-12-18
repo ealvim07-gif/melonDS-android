@@ -105,6 +105,10 @@ internal fun SaveImportItem(rom: Rom) {
             }
         }
     }
+    ActionLauncherItem(name = "Dream World · WFC Reborn", value = "White 2 / Black 2 · visita local com P1", enabled = !busy, onLaunchAction = {
+        generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<me.magnum.melonds.ui.romdetails.RomDetailsActivity>().firstOrNull()?.openIsland(rom)
+    })
     if (status.startsWith("Cópia interna")) {
         ActionLauncherItem(name = "Exportar save importado de P1", value = status,
             enabled = !busy, onLaunchAction = { export.launch("Player1.sav") })
