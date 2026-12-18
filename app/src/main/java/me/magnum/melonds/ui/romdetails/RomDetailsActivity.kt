@@ -54,7 +54,7 @@ class RomDetailsActivity : AppCompatActivity() {
             catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
             catch (ex: Exception) {
                 report(if (ex is IllegalArgumentException && ex.stackTrace.firstOrNull()?.className?.startsWith("me.magnum.melonds") == true)
-                    ex.message ?: "Visita interrompida." else "Confira o save de P1, a ROM descompactada e a instalação do WFC Reborn 2.0.")
+                    ex.message ?: "Visita interrompida." else "Confira o save de P1, a ROM descompactada e a instalação do WFC Reborn 2.1.")
             } finally { visiting = false }
         }
     }
@@ -82,7 +82,7 @@ class RomDetailsActivity : AppCompatActivity() {
             }
             androidx.appcompat.app.AlertDialog.Builder(this@RomDetailsActivity)
                 .setTitle("Encontro entregue ao Player 1")
-                .setMessage("Nova cópia ativa. Abra o jogo com Continue e visite a Entrée Forest. Evite estados antigos. O save anterior continua disponível nos detalhes da ROM.")
+                .setMessage("Nova cópia ativa. Use Continue → C-Gear → Wireless → Entralink → Entrée Forest. Não use Online → Game Sync. Evite estados antigos. O save anterior continua disponível nos detalhes da ROM.")
                 .setPositiveButton("OK") { _, _ -> finish() }.setCancelable(false).show()
         }
     }
@@ -95,10 +95,10 @@ class RomDetailsActivity : AppCompatActivity() {
                 ticket = java.util.UUID.randomUUID().toString()
                 hash = digest(bytes)
                 try {
-                    island.launch(Intent("lab.reborn.VISIT").setClassName("lab.reborn.v20", "lab.reborn.Main")
+                    island.launch(Intent("lab.reborn.VISIT").setClassName("lab.reborn.v21", "lab.reborn.Main")
                         .putExtra("ticket", ticket).putExtra("buddy", labels[index]))
                 } catch (_: android.content.ActivityNotFoundException) {
-                    report("Instale o WFC Reborn 2.0 para visitar a ilha.")
+                    report("Instale o WFC Reborn 2.1 para visitar a ilha.")
                 }
             }.setNegativeButton("Cancelar", null).show()
     }
@@ -135,6 +135,16 @@ class RomDetailsActivity : AppCompatActivity() {
             }
         })
 
+        if (savedInstanceState == null && intent.getBooleanExtra("islandAfterStop", false)) {
+            lifecycleScope.launch {
+                val ready = kotlinx.coroutines.withTimeoutOrNull(5000L) {
+                    while (EmulatorActivity.wfcRunning.get() != 0) kotlinx.coroutines.delay(100L)
+                    true
+                }
+                if (ready == true && !isFinishing) openIsland(romDetailsViewModel.rom.value)
+                else report("Após encerrar o jogo, toque em Dream World nos detalhes da ROM.")
+            }
+        }
         setContent {
             val rom by romDetailsViewModel.rom.collectAsState()
             val romConfig by romDetailsViewModel.romConfigUiState.collectAsState()

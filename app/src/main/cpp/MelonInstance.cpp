@@ -72,7 +72,7 @@ MelonInstance::MelonInstance(int instanceId, std::shared_ptr<EmulatorConfigurati
     {
         std::filesystem::path firmwarePath = MelonDSAndroid::internalFilesDir;
         firmwarePath /= "wfcsettings.bin";
-        firmwareSave = std::make_unique<SaveManager>(firmwarePath);
+        firmwareSave = std::make_unique<SaveManager>(firmwarePath.string(), true);
     }
     else
     {
