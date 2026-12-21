@@ -28,7 +28,7 @@ if [[ "$isolated" == true ]]; then
     cp "$label" "$RUNNER_TEMP/label.xml"
     trap 'cp "$RUNNER_TEMP/label.xml" "$label"' EXIT
     name="melonDS Perf"
-    if (( ${#rc[@]} )); then name="melonDS WFC 2.5"; fi
+    if (( ${#rc[@]} )); then name="melonDS WFC 2.5.1 Local"; fi
     if [[ "$speed" == true ]]; then name="melonDS Speed"; fi
     if [[ "$turbo" == true ]]; then name="melonDS Turbo"; fi
     if [[ "$slot" == true ]]; then name="melonDS Slot 2"; fi
@@ -53,7 +53,7 @@ apk=$(find app/build/outputs/apk -name '*.apk' -print -quit)
 aapt=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
 package=$("$aapt" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
 expected=me.magnum.melonds.dev
-if [[ "$speed" == true ]]; then expected+=.speed; elif (( ${#rc[@]} )); then expected=me.magnum.melonds.wfc25; elif [[ "$turbo" == true ]]; then expected+=.turbo; elif [[ "$slot" == true ]]; then expected+=.slot2; elif [[ "$preview" == true ]]; then expected+=.pad; elif [[ "$isolated" == true ]]; then expected+=.perftest; fi
+if [[ "$speed" == true ]]; then expected+=.speed; elif (( ${#rc[@]} )); then expected=me.magnum.melonds.wfc251; elif [[ "$turbo" == true ]]; then expected+=.turbo; elif [[ "$slot" == true ]]; then expected+=.slot2; elif [[ "$preview" == true ]]; then expected+=.pad; elif [[ "$isolated" == true ]]; then expected+=.perftest; fi
 echo "$MODE package=$package"
 [[ "$package" == "$expected" ]]
 unzip -p "$apk" assets/build-revisions.txt | cmp - app/src/main/assets/build-revisions.txt

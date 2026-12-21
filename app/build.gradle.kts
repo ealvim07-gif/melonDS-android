@@ -43,7 +43,7 @@ android {
         minSdk = AppConfig.minSdkVersion
         targetSdk = AppConfig.targetSdkVersion
         versionCode = rcNumber?.let { 100000 + it } ?: AppConfig.versionCode
-        versionName = rcNumber?.let { "2.5-wfc.$it" } ?: AppConfig.versionName
+        versionName = rcNumber?.let { "2.5.1-wfc.$it" } ?: AppConfig.versionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters.add("arm64-v8a")
@@ -51,6 +51,7 @@ android {
         }
         externalNativeBuild {
             cmake {
+                if (rcNumber != null) arguments("-DISLAND_DHCP=ON")
                 if (arm64Perf) {
                     arguments("-DARM64_THIN=" + if (arm64Thin) "ON" else "OFF")
                     arguments("-DARM64_O3=" + if (arm64O3) "ON" else "OFF")
@@ -76,7 +77,7 @@ android {
             }
         }
         getByName("debug") {
-            applicationIdSuffix = if (rcNumber != null) ".wfc25" else if (slotPreview) ".dev.slot2" else if (turboPreview) ".dev.turbo" else if (speedPreview) ".dev.speed" else if (padPreview) ".dev.pad" else if (isolatedTest) ".dev.perftest" else ".dev"
+            applicationIdSuffix = if (rcNumber != null) ".wfc251" else if (slotPreview) ".dev.slot2" else if (turboPreview) ".dev.turbo" else if (speedPreview) ".dev.speed" else if (padPreview) ".dev.pad" else if (isolatedTest) ".dev.perftest" else ".dev"
         }
     }
 

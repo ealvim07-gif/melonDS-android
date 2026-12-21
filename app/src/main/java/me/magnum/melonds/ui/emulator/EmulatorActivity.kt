@@ -1215,7 +1215,7 @@ class EmulatorActivity : AppCompatActivity() {
                         .setMessage(LocalPlayers.summary(applicationContext)).setPositiveButton("Fechar", null).show()
                     9 -> AlertDialog.Builder(this)
                         .setTitle("Game Sync • servidor no celular")
-                        .setMessage("Inicie o servidor na Ilha 2.5. Use IP automático e DNS primário 10.64.0.1 no DS. No C-Gear, escolha Online → Game Sync. Aguarde o fim da sincronização antes de trocar de aplicativo. Para acordar, volte ao mesmo perfil.")
+                        .setMessage("Inicie o servidor na Ilha 2.5. Na edição Local, use melonAP com IP e DNS automáticos. Se houver um DNS manual antigo, troque pelo automático. O endereço da Ilha é 10.64.0.1. No C-Gear, escolha Online → Game Sync. Aguarde o fim da sincronização antes de trocar de aplicativo. Para acordar, volte ao mesmo perfil.")
                         .setNeutralButton("Abrir Ilha 2.5") { _, _ ->
                             try { startActivity(android.content.Intent().setClassName("lab.reborn.v25rc", "lab.reborn.Main")) }
                             catch (e: android.content.ActivityNotFoundException) { android.widget.Toast.makeText(this, "Instale a Ilha 2.5 RC.", android.widget.Toast.LENGTH_LONG).show() }
