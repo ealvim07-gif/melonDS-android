@@ -7,6 +7,8 @@ struct FrameUploadPolicy {
     int64_t work = 0;
     int remaining = 0;
     bool wasHidden = true;
+    int previousProfile = -1, previousManual = -2;
+    bool previousFast = false, pressure = false;
 
     void observe(int64_t ns) {
         if (ns > 0 && ns < 150000000)
@@ -14,14 +16,16 @@ struct FrameUploadPolicy {
     }
     bool show(bool hidden, bool fast, int profile, int manual, int64_t now) {
         if (hidden) { wasHidden = true; remaining = 0; next = 0; return false; }
-        if (wasHidden) { wasHidden = false; remaining = 0; next = 0; }
+        if (wasHidden || previousProfile != profile || previousManual != manual || previousFast != fast) { wasHidden = false; remaining = 0; next = 0; }
+        previousProfile = profile; previousManual = manual; previousFast = fast;
+        pressure = work > (pressure ? 13500000 : 16000000);
         if (manual < 0 && fast) {
             // A wall-clock cap alone skips nothing when emulation falls below
             // presentation rate. Bound visible work in the two speed profiles.
             const bool optimize = profile == 1 || profile == 2;
             if (optimize && remaining > 0) { --remaining; return false; }
-            if (!upload(false,true,now,profile == 1 ? 30 : 60)) return false;
-            remaining = optimize && work > 16000000 ? 1 : 0;
+            if (!upload(false,true,now,profile == 1 ? 30 : (profile == 2 ? 45 : 60))) return false;
+            remaining = optimize && pressure ? 1 : 0;
             return true;
         }
         next = 0;

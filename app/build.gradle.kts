@@ -43,7 +43,7 @@ android {
         minSdk = AppConfig.minSdkVersion
         targetSdk = AppConfig.targetSdkVersion
         versionCode = rcNumber?.let { 100000 + it } ?: AppConfig.versionCode
-        versionName = rcNumber?.let { "2.2-wfc.$it" } ?: AppConfig.versionName
+        versionName = rcNumber?.let { "2.5-wfc.$it" } ?: AppConfig.versionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters.add("arm64-v8a")
@@ -76,7 +76,7 @@ android {
             }
         }
         getByName("debug") {
-            applicationIdSuffix = if (rcNumber != null) ".wfc22" else if (slotPreview) ".dev.slot2" else if (turboPreview) ".dev.turbo" else if (speedPreview) ".dev.speed" else if (padPreview) ".dev.pad" else if (isolatedTest) ".dev.perftest" else ".dev"
+            applicationIdSuffix = if (rcNumber != null) ".wfc25" else if (slotPreview) ".dev.slot2" else if (turboPreview) ".dev.turbo" else if (speedPreview) ".dev.speed" else if (padPreview) ".dev.pad" else if (isolatedTest) ".dev.perftest" else ".dev"
         }
     }
 

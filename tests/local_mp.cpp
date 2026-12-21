@@ -157,6 +157,10 @@ int main() {
     int submitted=0;
     for (int i=0;i<240;i++) submitted+=maximum.show(false,true,1,-1,i*1000000000LL/240);
     assert(submitted==30);
+    FrameUploadPolicy turbo; int sent=0;
+    for(int i=0;i<240;++i) sent+=turbo.show(false,true,2,-1,i*1000000000LL/240);
+    assert(sent==45);
+    assert(turbo.show(false,false,2,-1,999999999));
     assert(!maximum.show(true,true,1,-1,1000000000LL));
     assert(maximum.show(false,true,1,-1,1000000001LL));
     SessionMeter::measuring = &SessionMeter::player[1];
