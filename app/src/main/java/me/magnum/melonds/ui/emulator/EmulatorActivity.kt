@@ -1215,8 +1215,11 @@ class EmulatorActivity : AppCompatActivity() {
                         .setMessage(LocalPlayers.summary(applicationContext)).setPositiveButton("Fechar", null).show()
                     9 -> AlertDialog.Builder(this)
                         .setTitle("Game Sync • servidor no celular")
-                        .setMessage("Inicie Cgear22.sh no Termux e mantenha o servidor aberto. Desative a VPN Kaeru. Na conexão do DS mantenha o IP automático e use DNS primário 10.64.0.1. Não altere o gateway.\n\nNo C-Gear, escolha Online → Game Sync. Depois de adormecer, abra WFC Reborn 2.2 → Dream World → C-Gear. Acorde pelo mesmo menu Online. Para GTS ou eventos restaure o DNS automático.")
-                        .setPositiveButton("Entendi", null).show()
+                        .setMessage("Inicie o servidor na Ilha 2.5. Use IP automático e DNS primário 10.64.0.1 no DS. No C-Gear, escolha Online → Game Sync. Aguarde o fim da sincronização antes de trocar de aplicativo. Para acordar, volte ao mesmo perfil.")
+                        .setNeutralButton("Abrir Ilha 2.5") { _, _ ->
+                            try { startActivity(android.content.Intent().setClassName("lab.reborn.v25rc", "lab.reborn.Main")) }
+                            catch (e: android.content.ActivityNotFoundException) { android.widget.Toast.makeText(this, "Instale a Ilha 2.5 RC.", android.widget.Toast.LENGTH_LONG).show() }
+                        }.setPositiveButton("Entendi", null).show()
                     8 -> visitDreamWorld()
                     7 -> saveCenter()
                     6 -> speedOptions()
