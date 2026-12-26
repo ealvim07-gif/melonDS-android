@@ -471,7 +471,7 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_counters(JNIEnv* env, jobject, jin
         p.gpuNs.load(), p.gpuSamples.load(), p.repeats.load(),
         p.semaphoreNs.load(), p.mutexNs.load(), p.hidden.load(), p.threaded.load(),
         p.uploads.load(), p.rewindDraws.load(), LocalSession::target(id), LocalSession::fastForward.load() && SessionMeter::paired.load() && SessionMeter::guarded.load(), SessionMeter::factor[id].load(), SessionMeter::histogram[id].p95(),
-        p.displayLimit.load(), p.overBudget.load(), p.stalls.load(), p.rewindDeferred.load(), p.lateWake.load()
+        p.displayLimit.load(), p.overBudget.load(), p.stalls.load(), p.rewindDeferred.load(), p.lateWake.load(), p.rasterDrops.load()
     };
     auto count = sizeof(values)/sizeof(values[0]);
     auto result = env->NewLongArray(count);

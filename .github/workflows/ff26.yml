@@ -1,7 +1,7 @@
-name: FF 2.6.1 ARM64
+name: FF 2.7 ARM64
 on:
   push:
-    branches: [perf/ff261]
+    branches: [perf/ff27]
 permissions:
   contents: write
 jobs:
@@ -15,11 +15,13 @@ jobs:
           submodules: recursive
       - name: Test pacing, wireless, saves and gateway
         run: |
-          test "$(git -C melonDS-android-lib rev-parse HEAD)" = 5e18a73c682ffbe6d7319d7b69c062bc9913b245
+          test "$(git -C melonDS-android-lib rev-parse HEAD)" = 07a461f363b7ae1fb5ae6c0e2b597d47a3a8bbd1
           g++ -Iapp/src/main/cpp -std=c++20 -Wall -Wextra -Werror -fsanitize=undefined -O2 tests/turbo26.cpp -o "$RUNNER_TEMP/ff"
           "$RUNNER_TEMP/ff"
           g++ -ImelonDS-android-lib/src -std=c++20 -Wall -Wextra -Werror -fsanitize=undefined -O2 tests/display261.cpp -o "$RUNNER_TEMP/display"
           "$RUNNER_TEMP/display"
+          g++ -ImelonDS-android-lib/src -std=c++20 -Wall -Wextra -Werror -fsanitize=undefined -O2 tests/ff27.cpp -o "$RUNNER_TEMP/idle"
+          "$RUNNER_TEMP/idle"
           bash tests/run-local-mp.sh
           bash melonDS-android-lib/src/net/libslirp/test/cgear.sh
       - uses: actions/setup-java@v4
@@ -43,12 +45,12 @@ jobs:
         run: |
           set -eu
           dir=$(mktemp -d)
-          cp verified/O3-ThinLTO-rc/*.apk "$dir/melonDS-2.6.1-FF-arm64.apk"
-          cp verified/O3-ThinLTO-rc/{certificate.txt,build-revisions.txt} FF261.md "$dir/"
+          cp verified/O3-ThinLTO-rc/*.apk "$dir/melonDS-2.7-FF-arm64.apk"
+          cp verified/O3-ThinLTO-rc/{certificate.txt,build-revisions.txt} FF27.md "$dir/"
           cd "$dir"
           sha256sum *.apk | tee SHA256SUMS
-          git init -b "ff261-$GITHUB_RUN_ID"
+          git init -b "ff27-$GITHUB_RUN_ID"
           git add .
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Verified FF 2.6.1 ARM64 build'
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Verified FF 2.7 ARM64 build'
           gh auth setup-git
-          git push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/ff261-$GITHUB_RUN_ID"
+          git push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/ff27-$GITHUB_RUN_ID"

@@ -10,6 +10,7 @@
 namespace SessionMeter {
 using Counter = std::atomic<int64_t>;
 struct Player {
+    Counter rasterDrops{};
     Counter semaphoreNs{}, mutexNs{}, hidden{}, threaded{}, uploads{}, rewindDraws{};
     Counter gpuNs{}, gpuSamples{}, repeats{};
     Counter omitted{}, wireless{}, pacing{}, compiles{}, invalidations{}, fastMem{-1}, block{-1};
@@ -19,6 +20,7 @@ struct Player {
     Counter drops{}, timeouts{}, acks{}, egl{}, jni{}, writes{}, errors{};
     std::atomic<int> jit{-1}, renderer{-1}, loaded{0};
     void reset() {
+        rasterDrops=0;
         semaphoreNs=0; mutexNs=0; hidden=0; threaded=0; uploads=0; rewindDraws=0;
         gpuNs=0; gpuSamples=0; repeats=0;
         omitted=0; wireless=0; pacing=0; compiles=0; invalidations=0; fastMem=-1; block=-1;

@@ -368,6 +368,13 @@ u32 MelonInstance::runFrame()
     meter.displayLimit.store(uploads.displayLimit,std::memory_order_relaxed);
     const bool draw = publish || needsScreenshot || needsRewindCapture;
     nds->GPU.OmitDisplay = !draw;
+    // The backend submitted at VCount215 belongs to this frame.
+    // Start it early when visible. Capture can also demand pixels at line 0.
+    auto* raster = currentRenderer == Renderer::Software ?
+        &static_cast<SoftRenderer&>(nds->GPU.GetRenderer3D()) : nullptr;
+    nds->GPU.TurboRaster = raster && requestedFps >= 480 && skip < 0 && profile != 3;
+    if (raster && draw) raster->SubmitPending();
+    const auto priorDrops = raster ? raster->DroppedRasters() : 0u;
     Frame* renderFrame = nullptr;
     EGLDisplay currentDisplay = EGL_NO_DISPLAY;
     if (draw)
@@ -424,6 +431,7 @@ u32 MelonInstance::runFrame()
     if (sample) nds->Probe = &probe;
     SessionMeter::measuring = benchmarking ? &meter : nullptr;
     u32 nLines = nds->RunFrame();
+    if (raster) meter.rasterDrops += raster->DroppedRasters() - priorDrops;
     SessionMeter::measuring = nullptr;
     nds->Probe = nullptr;
     if (trace) ATrace_endSection();

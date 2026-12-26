@@ -44,7 +44,14 @@ struct TurboDisplay {
         if (now-epoch>=250000000 && count) {
             const int64_t budget=1000000000LL/(target>60?target:120);
             const int64_t mean=sum/count;
-            if (missed*4>=count || mean*100>budget*92) {
+            // In Maximum, trade six display updates for more CPU/GPU time
+            // only when we cannot sustain the DS 8x budget.
+            if (profile==1 && target>=480) {
+                if (mean > 2089800) { ceiling=24; healthy=0; }
+                else if (mean < 1900000) {
+                    if (++healthy>=6) { ceiling=30; healthy=0; }
+                } else healthy=0;
+            } else if (missed*4>=count || mean*100>budget*92) {
                 ceiling=std::max(30,ceiling-15); healthy=0;
             } else if (mean*100<budget*70 && missed*10<count) {
                 if (++healthy>=6) { ceiling=std::min(top,ceiling+15); healthy=0; }
@@ -56,7 +63,7 @@ struct TurboDisplay {
     void observe(int64_t work) {
         if (work<=0 || !epoch) return;
         const int64_t budget=1000000000LL/(mode>60?mode:120);
-        sum+=std::min<int64_t>(work,budget*2);
+        sum+=std::min<int64_t>(work,(lastProfile==1 && mode>=480) ? 8359200LL : budget*2);
         ++count;
         if (work>budget) ++missed;
     }

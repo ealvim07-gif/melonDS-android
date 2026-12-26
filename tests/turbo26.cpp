@@ -51,6 +51,15 @@ int main(){
         assert(h.show(false,true,0,0,now+61000000,target));
         assert(h.show(false,false,0,-1,now+62000000,60));
     }
+    TurboDisplay peak;
+    for (int i=0;i<200;i++) {
+        peak.rate(960,1,now); peak.observe(4200000); now+=4200000;
+    }
+    assert(peak.ceiling==24);
+    for (int i=0;i<1500;i++) {
+        peak.rate(960,1,now); peak.observe(1500000); now+=1500000;
+    }
+    assert(peak.ceiling==30);
     TurboRewind rewind;
     int saved=0;
     for(int i=1;i<=80;i++)saved+=rewind.accept(true,true,1,125000000LL*i);
