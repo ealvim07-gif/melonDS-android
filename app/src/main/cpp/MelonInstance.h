@@ -98,6 +98,7 @@ private:
     std::unique_ptr<SaveManager> firmwareSave;
     int appliedProfile = -1;
     FrameUploadPolicy uploads;
+    TurboRewind rewindGate;
     u32 inputMask;
 
     std::shared_ptr<EmulatorConfiguration> currentConfiguration;

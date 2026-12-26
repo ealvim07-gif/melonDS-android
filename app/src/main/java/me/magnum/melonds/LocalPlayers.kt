@@ -69,10 +69,10 @@ object LocalPlayers {
         if (measuring != null) mixed = true
     }
 
-    fun speedFactor(context: Context, id: Int) = prefs(context).getInt("factor$id",0)
+    fun speedFactor(context: Context, id: Int) = prefs(context).getInt("factor$id",2)
 
     @Synchronized fun setSpeedFactor(context: Context, id: Int, factor: Int) {
-        require(id in 0..1 && factor in listOf(0,2,8,16))
+        require(id in 0..1 && factor in listOf(0,2,3,4,8,16))
         if (measuring != null) mixed = true
         prefs(context).edit().putInt("factor$id",factor).apply()
         SecondaryMelonEmulator.speedPreset(id,factor)
@@ -133,7 +133,11 @@ object LocalPlayers {
             val m = meters[id]
             val liveSpeed = if (!paused && m.fresh && v[7] > 0 && v[0]-v[7] in 0L..1500000000L)
                 "%.1f FPS · %.1f%% · %.2f×".format(m.fps, m.speed*100, m.speed) else "sem amostra recente"
-            "P${id+1} · $liveSpeed\n$renderer · JIT ${flag(8)} · memória rápida ${flag(27)}"
+            val ff = if (v.size >= 62 && v[53] != 60L) {
+                val limit = if (v[57] > 0) "tela até ${v[57]} FPS" else "tela manual ou oculta"
+                "\nAvanço · $limit · ${v[59]} quadros ≥ 25 ms desde o início"
+            } else ""
+            "P${id+1} · $liveSpeed\n$renderer · JIT ${flag(8)} · memória rápida ${flag(27)}$ff"
         }
         val status = if (measuring != null) "Medindo · ${(android.os.SystemClock.elapsedRealtime()-started)/1000} s" else profileName()
         val runs = previous(context)

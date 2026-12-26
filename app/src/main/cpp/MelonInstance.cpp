@@ -314,6 +314,8 @@ void MelonInstance::reset()
     }
 
     rewindManager.Reset();
+    rewindGate = {};
+    uploads = {};
     retroAchievementsManager->Reset();
     nds->Start();
 }
@@ -353,12 +355,17 @@ u32 MelonInstance::runFrame()
     }
 
     const bool hidden = LocalSession::showSecond.load() != (instanceId == 1);
-    const bool fast = LocalSession::target(instanceId) != 60;
+    const int requestedFps = LocalSession::target(instanceId);
+    const bool fast = requestedFps != 60;
     const int skip = SessionMeter::skip.load();
     // Decide before scanline zero, including screenshot and rewind consumers.
-    const bool needsRewindCapture = instanceId == 0 && rewindManager.ShouldCaptureState(frame + 1);
+    const bool rewindDue = instanceId == 0 && rewindManager.ShouldCaptureState(frame + 1);
+    const bool needsRewindCapture = rewindGate.accept(rewindDue, fast,
+        currentConfiguration->rewindCaptureSpacingSeconds, renderStart);
+    if (rewindDue && !needsRewindCapture) ++meter.rewindDeferred;
     const bool needsScreenshot = instanceId == 0 && screenshotRenderer->isScreenshotPending();
-    const bool publish = uploads.show(hidden, fast, profile, skip, renderStart);
+    const bool publish = uploads.show(hidden, fast, profile, skip, renderStart, requestedFps);
+    meter.displayLimit.store(uploads.displayLimit,std::memory_order_relaxed);
     const bool draw = publish || needsScreenshot || needsRewindCapture;
     nds->GPU.OmitDisplay = !draw;
     Frame* renderFrame = nullptr;
@@ -501,6 +508,8 @@ u32 MelonInstance::runFrame()
 #endif
     const auto work = SessionMeter::ns() - renderStart;
     uploads.observe(work);
+    if (fast && work > 1000000000LL/(requestedFps>60 ? requestedFps : 120)) ++meter.overBudget;
+    if (fast && work >= 25000000) ++meter.stalls;
     if (benchmarking) SessionMeter::histogram[instanceId].add(work);
     meter.cpu += SessionMeter::ns(CLOCK_THREAD_CPUTIME_ID) - cpuStart;
     meter.last = SessionMeter::ns();
@@ -726,6 +735,8 @@ bool MelonInstance::loadRewindState(RewindSaveState rewindSaveState)
     if (result)
     {
         frame = rewindSaveState.frame;
+        rewindGate = {};
+        uploads = {};
         rewindManager.OnRewindFromState(rewindSaveState);
     }
 

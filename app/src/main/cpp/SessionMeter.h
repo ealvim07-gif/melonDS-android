@@ -14,6 +14,7 @@ struct Player {
     Counter gpuNs{}, gpuSamples{}, repeats{};
     Counter omitted{}, wireless{}, pacing{}, compiles{}, invalidations{}, fastMem{-1}, block{-1};
     Counter samples{}, parts[14]{};
+    Counter displayLimit{}, overBudget{}, stalls{}, rewindDeferred{}, lateWake{};
     Counter frames{}, presented{}, cycles{}, cpu{}, render{}, wait{}, last{};
     Counter drops{}, timeouts{}, acks{}, egl{}, jni{}, writes{}, errors{};
     std::atomic<int> jit{-1}, renderer{-1}, loaded{0};
@@ -23,6 +24,7 @@ struct Player {
         omitted=0; wireless=0; pacing=0; compiles=0; invalidations=0; fastMem=-1; block=-1;
         samples=0;
         for (auto& part : parts) part=0;
+        displayLimit=0; overBudget=0; stalls=0; rewindDeferred=0; lateWake=0;
         frames=0; presented=0; cycles=0; cpu=0; render=0; wait=0; last=0;
         drops=0; timeouts=0; acks=0; egl=0; jni=0; writes=0; errors=0;
         jit=-1; renderer=-1; loaded=0;

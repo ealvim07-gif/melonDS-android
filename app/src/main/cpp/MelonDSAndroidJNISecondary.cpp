@@ -1,3 +1,4 @@
+#include "TurboTiming.h"
 #include "WorkHistogram.h"
 #include "LocalSession.h"
 #include <android/api-level.h>
@@ -54,6 +55,7 @@ namespace
         double lastMeasureFpsTick = lastTick;
         double frameLimitError = 0.0;
         int lastTarget = 60;
+        TurboTiming turboClock;
 
         const bool ready = MelonDSAndroid::start(kSecondaryInstanceId);
         pthread_mutex_lock(&secondaryMutex);
@@ -77,6 +79,7 @@ namespace
                     pthread_cond_wait(&secondaryCond, &secondaryMutex);
 
                 frameLimitError = 0;
+                turboClock.reset();
                 lastMeasureFpsTick = lastTick = secondaryNowMs();
                 secondaryObservedFrames = 0;
                 secondaryReallyPaused = false;
@@ -110,6 +113,19 @@ namespace
                 lastTarget = target;
                 if (hint) hint->updateTargetWorkDuration(target > 0 ? 1000000000LL/target : 1000000LL);
             }
+            if (target > 60) {
+                frameLimitError = 0;
+                const auto now = SessionMeter::ns();
+                const auto due = turboClock.plan(target,nLines,int64_t(lastTick*1000000.0),now);
+                if (due) {
+                    TurboTiming::waitUntil(due);
+                    const auto wake = SessionMeter::ns();
+                    SessionMeter::player[1].wait += wake-now;
+                    if (wake-due>500000) ++SessionMeter::player[1].lateWake;
+                    lastTick = double(wake)/1000000.0;
+                } else lastTick = double(now)/1000000.0;
+            } else {
+            turboClock.reset();
             double frameTimeStep = target > 0 ? (double)nLines / (target * 263.0) * 1000.0 : 0;
             if (frameTimeStep < 1)
                 frameTimeStep = 1;
@@ -135,6 +151,7 @@ namespace
             }
             lastTick = currentTick;
 
+            }
             secondaryObservedFrames++;
             if (secondaryObservedFrames >= 30)
             {
@@ -453,7 +470,8 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_counters(JNIEnv* env, jobject, jin
         p.parts[0].load(), p.parts[1].load(), p.parts[2].load(), p.parts[3].load(), p.parts[4].load(), p.parts[5].load(), p.parts[6].load(), p.parts[7].load(), p.parts[8].load(), p.parts[9].load(), p.parts[10].load(), p.parts[11].load(), p.parts[12].load(), p.parts[13].load(),
         p.gpuNs.load(), p.gpuSamples.load(), p.repeats.load(),
         p.semaphoreNs.load(), p.mutexNs.load(), p.hidden.load(), p.threaded.load(),
-        p.uploads.load(), p.rewindDraws.load(), LocalSession::target(id), LocalSession::fastForward.load() && SessionMeter::paired.load() && SessionMeter::guarded.load(), SessionMeter::factor[id].load(), SessionMeter::histogram[id].p95()
+        p.uploads.load(), p.rewindDraws.load(), LocalSession::target(id), LocalSession::fastForward.load() && SessionMeter::paired.load() && SessionMeter::guarded.load(), SessionMeter::factor[id].load(), SessionMeter::histogram[id].p95(),
+        p.displayLimit.load(), p.overBudget.load(), p.stalls.load(), p.rewindDeferred.load(), p.lateWake.load()
     };
     auto count = sizeof(values)/sizeof(values[0]);
     auto result = env->NewLongArray(count);

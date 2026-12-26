@@ -14,7 +14,7 @@ inline std::atomic<unsigned> sent[2]{}, received[2]{};
 inline bool radio[2]{};
 // Zero inherits the legacy general preference. Separate presets survive player switches.
 inline bool setFactor(int id, int factor) {
-    if (id < 0 || id > 1 || (factor != 0 && factor != 2 && factor != 8 && factor != 16))
+    if (id < 0 || id > 1 || (factor != 0 && factor != 2 && factor != 3 && factor != 4 && factor != 8 && factor != 16))
         return false;
     SessionMeter::factor[id] = factor;
     return true;

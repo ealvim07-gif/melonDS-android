@@ -1,8 +1,11 @@
 #pragma once
 #include <cstdint>
+#include "TurboTiming.h"
 
 // Only presentation copies are optional. Never skip an NDS frame.
 struct FrameUploadPolicy {
+    TurboDisplay turbo;
+    int displayLimit=0;
     int64_t next = 0;
     int64_t work = 0;
     int remaining = 0;
@@ -11,20 +14,26 @@ struct FrameUploadPolicy {
     bool previousFast = false, pressure = false;
 
     void observe(int64_t ns) {
+        if (displayLimit) turbo.observe(ns);
         if (ns > 0 && ns < 150000000)
             work = work ? (work * 7 + ns) / 8 : ns;
     }
-    bool show(bool hidden, bool fast, int profile, int manual, int64_t now) {
+    bool show(bool hidden, bool fast, int profile, int manual, int64_t now, int target=0) {
+        displayLimit=0;
+        if (hidden || !fast || manual>=0) turbo.reset();
         if (hidden) { wasHidden = true; remaining = 0; next = 0; return false; }
         if (wasHidden || previousProfile != profile || previousManual != manual || previousFast != fast) { wasHidden = false; remaining = 0; next = 0; }
         previousProfile = profile; previousManual = manual; previousFast = fast;
         pressure = work > (pressure ? 13500000 : 16000000);
         if (manual < 0 && fast) {
+            const int oldRate=turbo.ceiling;
+            displayLimit=turbo.rate(target,profile,now);
+            if (displayLimit!=oldRate) next=0;
             // A wall-clock cap alone skips nothing when emulation falls below
             // presentation rate. Bound visible work in the two speed profiles.
             const bool optimize = profile == 1 || profile == 2;
             if (optimize && remaining > 0) { --remaining; return false; }
-            if (!upload(false,true,now,profile == 1 ? 30 : (profile == 2 ? 45 : 60))) return false;
+            if (!upload(false,true,now,displayLimit)) return false;
             remaining = optimize && pressure ? 1 : 0;
             return true;
         }

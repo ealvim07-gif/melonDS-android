@@ -1,3 +1,4 @@
+#include "TurboTiming.h"
 #include "LocalSession.h"
 #include <algorithm>
 #include <EGL/egl.h>
@@ -588,6 +589,7 @@ void* emulate(void*)
     double lastMeasureFpsTick = startTick;
     double frameLimitError = 0.0;
     int lastTarget = 60;
+    TurboTiming turboClock;
 
     MelonDSAndroid::start();
 
@@ -607,6 +609,7 @@ void* emulate(void*)
                 pthread_cond_wait(&emuThreadCond, &emuThreadMutex);
 
             frameLimitError = 0;
+            turboClock.reset();
             lastMeasureFpsTick = lastTick = getCurrentMillis();
             observedFrames = 0;
             isThreadReallyPaused = false;
@@ -638,6 +641,19 @@ void* emulate(void*)
             if (performanceHintSession)
                 performanceHintSession->updateTargetWorkDuration(target > 0 ? 1000000000LL/target : FRAME_DURATION_1000FPS_NS);
         }
+        if (target > 60) {
+            frameLimitError = 0;
+            const auto now = SessionMeter::ns();
+            const auto due = turboClock.plan(target,nLines,int64_t(lastTick*1000000.0),now);
+            if (due) {
+                TurboTiming::waitUntil(due);
+                const auto wake = SessionMeter::ns();
+                SessionMeter::player[0].wait += wake-now;
+                if (wake-due>500000) ++SessionMeter::player[0].lateWake;
+                lastTick = double(wake)/1000000.0;
+            } else lastTick = double(now)/1000000.0;
+        } else {
+        turboClock.reset();
         double frameTimeStep = (double) nLines / (std::max(1,target) * 263.0) * 1000.0;
         if (frameTimeStep < 1)
             frameTimeStep = 1;
@@ -669,6 +685,7 @@ void* emulate(void*)
             lastTick = getCurrentMillis();
         }
 
+        }
         observedFrames++;
         if (observedFrames >= 30) {
             fps = (observedFrames * 1000.0) / (lastTick - lastMeasureFpsTick);

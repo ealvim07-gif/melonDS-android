@@ -49,11 +49,13 @@ internal class FrameSample {
             101L -> ">100"
             else -> "<=$value"
         }
+        val turbo = if (v.size >= 62 && old.size >= 62)
+            " ffDisplayLimit=${v[57]} ffOverBudget=${delta(58)} ffWork25ms=${delta(59)} ffRewindDeferred=${delta(60)} ffLateWake500us=${delta(61)}" else ""
         val work = " fresh=$fresh runFrameP95ms=$p95 txDelta=${delta(20)} rxDelta=${delta(21)} timeoutDelta=${delta(16)} rejectedDelta=${delta(15)} omitted=${delta(22)} wirelessMs=${delta(23)/1e6} paceMs=${delta(24)/1e6}" +
             " compiled=${delta(25)} invalidated=${delta(26)} fastMem=${v[27]} block=${v[28]}"
         return String.format(Locale.ROOT,
             "dt=%.3fs emuFPS=%.2f presentFPS=%.2f speed=%.1f%% actual=%.3fx cpuMs=%.2f renderSubmitMs=%.2f waitMs=%.2f ",
-            seconds, fps, delta(2)/seconds, speed*100, speed, delta(4)/1e6, delta(5)/1e6, delta(6)/1e6) + status + work + detail +
+            seconds, fps, delta(2)/seconds, speed*100, speed, delta(4)/1e6, delta(5)/1e6, delta(6)/1e6) + status + work + turbo + detail +
             " gpuIntervalMs=$gpu gpuSamples=${delta(45)} repeats=${delta(46)}" +
             " semaphoreMs=${delta(47)/1e6} mutexMs=${delta(48)/1e6} hidden=${delta(49)} threaded3D=${v[50]}" +
             " published=${delta(51)} rewindDraws=${delta(52)} targetFPS=${v[53]} fallback=${v[54]} preset=${v[55]}"

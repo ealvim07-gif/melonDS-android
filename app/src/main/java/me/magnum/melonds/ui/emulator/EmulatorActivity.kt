@@ -1147,10 +1147,10 @@ class EmulatorActivity : AppCompatActivity() {
     }
 
     private fun chooseSpeed(id: Int) {
-        val factors = intArrayOf(2,8,16,0)
-        val labels = arrayOf("2×  ·  120 FPS", "8×  ·  480 FPS", "16×  ·  960 FPS", "Usar configuração geral")
+        val factors = intArrayOf(2,3,4,8,16,0)
+        val labels = arrayOf("2×  ·  recomendado", "3×  ·  até 180 FPS", "4×  ·  até 240 FPS", "8×  ·  até 480 FPS", "16×  ·  até 960 FPS", "Usar configuração geral")
         AlertDialog.Builder(this)
-            .setTitle("Avanço rápido · P${id+1}")
+            .setTitle("Avanço rápido · P${id+1}\nMetas de emulação")
             .setNeutralButton(if (LocalPlayers.pinned(applicationContext)) "Desativar avanço fixo" else "Fixar avanço ao jogar") { _, _ ->
                 val enable = !LocalPlayers.pinned(applicationContext)
                 LocalPlayers.pin(applicationContext, enable)
