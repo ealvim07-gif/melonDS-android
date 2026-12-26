@@ -36,6 +36,21 @@ int main(){
     assert(p.show(false,true,0,0,now,120)&&!p.displayLimit);
     assert(!p.show(true,true,0,-1,now,120));
     assert(p.show(false,false,0,-1,now)&&!p.displayLimit);
+    for (int target : {480,960}) {
+        FrameUploadPolicy h;
+        int draws=0;
+        for(int i=0;i<100;i++){
+            draws+=h.show(false,true,0,-1,now,target);
+            assert(h.displayLimit==30);
+            h.observe(24000000); now+=24000000;
+        }
+        assert(draws==50);
+        now+=60000000;
+        assert(h.show(false,true,0,-1,now,target));
+        assert(h.show(false,true,0,-1,now+60000000,target));
+        assert(h.show(false,true,0,0,now+61000000,target));
+        assert(h.show(false,false,0,-1,now+62000000,60));
+    }
     TurboRewind rewind;
     int saved=0;
     for(int i=1;i<=80;i++)saved+=rewind.accept(true,true,1,125000000LL*i);

@@ -6,6 +6,7 @@
 struct FrameUploadPolicy {
     TurboDisplay turbo;
     int displayLimit=0;
+    int64_t lastHighSpeedDraw = 0;
     int64_t next = 0;
     int64_t work = 0;
     int remaining = 0;
@@ -20,6 +21,8 @@ struct FrameUploadPolicy {
     }
     bool show(bool hidden, bool fast, int profile, int manual, int64_t now, int target=0) {
         displayLimit=0;
+        const bool high = !hidden && fast && manual < 0 && profile == 0 && target >= 480;
+        if (!high && lastHighSpeedDraw) { lastHighSpeedDraw=0; next=0; remaining=0; }
         if (hidden || !fast || manual>=0) turbo.reset();
         if (hidden) { wasHidden = true; remaining = 0; next = 0; return false; }
         if (wasHidden || previousProfile != profile || previousManual != manual || previousFast != fast) { wasHidden = false; remaining = 0; next = 0; }
@@ -28,6 +31,21 @@ struct FrameUploadPolicy {
         if (manual < 0 && fast) {
             const int oldRate=turbo.ceiling;
             displayLimit=turbo.rate(target,profile,now);
+            // Balanced 8x/16x: avoid back-to-back expensive draws under load.
+            // Release the extra gap after 50ms, even if frames are very slow.
+            if (high) {
+                displayLimit=30;
+                if (lastHighSpeedDraw && pressure && remaining > 0 &&
+                    now >= lastHighSpeedDraw && now-lastHighSpeedDraw < 50000000) {
+                    --remaining;
+                    return false;
+                }
+                if (!lastHighSpeedDraw) next=0;
+                if (!upload(false,true,now,displayLimit)) { remaining=0; return false; }
+                lastHighSpeedDraw=now;
+                remaining=1;
+                return true;
+            }
             if (displayLimit!=oldRate) next=0;
             // A wall-clock cap alone skips nothing when emulation falls below
             // presentation rate. Bound visible work in the two speed profiles.
