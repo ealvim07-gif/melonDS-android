@@ -505,7 +505,7 @@ class EmulatorActivity : AppCompatActivity() {
                         binding.textFps.text = null
                     } else {
                         val label = if (!LocalPlayers.active) "" else if (LocalPlayers.second) "P2 " else "P1 "
-                        binding.textFps.text = label + getString(R.string.info_fps, it) + " · " + ((it * 100 + 30) / 60) + "%"
+                        binding.textFps.text = label + getString(R.string.info_fps, it) + LocalPlayers.speedReadout()
                     }
                 }
             }
@@ -1150,7 +1150,7 @@ class EmulatorActivity : AppCompatActivity() {
         val factors = intArrayOf(2,3,4,8,16,0)
         val labels = arrayOf("2×  ·  recomendado", "3×  ·  até 180 FPS", "4×  ·  até 240 FPS", "8×  ·  até 480 FPS", "16×  ·  até 960 FPS", "Usar configuração geral")
         AlertDialog.Builder(this)
-            .setTitle("Avanço rápido · P${id+1}\nMetas de emulação")
+            .setTitle("Avanço rápido · P${id+1}\nA velocidade real depende do aparelho")
             .setNeutralButton(if (LocalPlayers.pinned(applicationContext)) "Desativar avanço fixo" else "Fixar avanço ao jogar") { _, _ ->
                 val enable = !LocalPlayers.pinned(applicationContext)
                 LocalPlayers.pin(applicationContext, enable)

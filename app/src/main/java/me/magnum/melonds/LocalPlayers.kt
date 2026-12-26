@@ -18,6 +18,20 @@ object LocalPlayers {
     private val history = java.util.ArrayDeque<Pair<Long,String>>()
     private val meters = arrayOf(FrameSample(), FrameSample())
     private var paused = true
+    private val targets = LongArray(2)
+
+    @Synchronized fun speedReadout(): String {
+        val id = if (second) 1 else 0
+        val m = meters[id]
+        if (paused || !m.fresh) return ""
+        val target = targets[id]
+        val suffix = when {
+            target <= 0 -> " · sem limite"
+            target > 60 -> " · meta %.1f×".format(target / 60.0)
+            else -> ""
+        }
+        return " · %.2f× real".format(m.speed) + suffix
+    }
     var profile = 0
         private set
     var skip = -1
@@ -226,6 +240,7 @@ object LocalPlayers {
             val data = SecondaryMelonEmulator.counters(id)
             if (id == 0) speedFallback.value = data[54] != 0L
             if (measuring != null && changed(id,data)) mixed = true
+            targets[id] = data[18]
             val line = meters[id].update(data)
             if (measuring != null && !meters[id].fresh) mixed = true
             return line
