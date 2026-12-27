@@ -2,9 +2,14 @@
 #include <cstdint>
 #include <atomic>
 namespace Turbo28 {
-enum : unsigned { Light=1, Hints=2, Quiet=4, Adreno=8, Monitor=16 };
+enum : unsigned { Light=1, Hints=2, Quiet=4, Adreno=8, Monitor=16, Rows=32 };
 inline std::atomic<unsigned> options{0};
 inline std::atomic<int> cpu[2]{{-1},{-1}};
+inline std::atomic<int64_t> coreSamples[2][9]{};
+inline void sampleCore(int id,int n) {
+    cpu[id].store(n,std::memory_order_relaxed);
+    if(n>=0) coreSamples[id][n<8?n:8].fetch_add(1,std::memory_order_relaxed);
+}
 inline bool on(unsigned bit) { return (options.load(std::memory_order_relaxed)&bit)!=0; }
 inline bool mute(int fps) { return on(Quiet) && (fps>60 || fps<=0); }
 

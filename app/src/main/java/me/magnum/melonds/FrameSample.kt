@@ -59,6 +59,7 @@ internal class FrameSample {
             " gpuIntervalMs=$gpu gpuSamples=${delta(45)} repeats=${delta(46)}" +
             " semaphoreMs=${delta(47)/1e6} mutexMs=${delta(48)/1e6} hidden=${delta(49)} threaded3D=${v[50]}" +
             " published=${delta(51)} rewindDraws=${delta(52)} targetFPS=${v[53]} fallback=${v[54]} preset=${v[55]}" +
-            (if (v.size > 62 && v[62] >= 0) " sampledCore=${v[62]}" else "")
+            (if (v.size > 62 && v[62] >= 0) " sampledCore=${v[62]}" else "") +
+            (if (v.size >= 72 && old.size >= 72 && v[62] >= 0) " cores0to7Other=" + (63..71).joinToString(",") { delta(it).toString() } else "")
     }
 }

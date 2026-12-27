@@ -459,7 +459,7 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_benchmark(JNIEnv*, jobject, jboole
 JNIEXPORT void JNICALL
 Java_me_magnum_melonds_SecondaryMelonEmulator_turboOptions(JNIEnv*, jobject, jint bits)
 {
-    Turbo28::options = unsigned(bits) & 31u;
+    Turbo28::options = unsigned(bits) & 63u;
     Turbo28::cpu[0] = -1;
     Turbo28::cpu[1] = -1;
 }
@@ -482,7 +482,8 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_counters(JNIEnv* env, jobject, jin
         p.gpuNs.load(), p.gpuSamples.load(), p.repeats.load(),
         p.semaphoreNs.load(), p.mutexNs.load(), p.hidden.load(), p.threaded.load(),
         p.uploads.load(), p.rewindDraws.load(), LocalSession::target(id), LocalSession::fastForward.load() && SessionMeter::paired.load() && SessionMeter::guarded.load(), SessionMeter::factor[id].load(), SessionMeter::histogram[id].p95(),
-        p.displayLimit.load(), p.overBudget.load(), p.stalls.load(), p.rewindDeferred.load(), p.lateWake.load(), Turbo28::cpu[id].load()
+        p.displayLimit.load(), p.overBudget.load(), p.stalls.load(), p.rewindDeferred.load(), p.lateWake.load(), Turbo28::cpu[id].load(),
+        Turbo28::coreSamples[id][0].load(), Turbo28::coreSamples[id][1].load(), Turbo28::coreSamples[id][2].load(), Turbo28::coreSamples[id][3].load(), Turbo28::coreSamples[id][4].load(), Turbo28::coreSamples[id][5].load(), Turbo28::coreSamples[id][6].load(), Turbo28::coreSamples[id][7].load(), Turbo28::coreSamples[id][8].load()
     };
     auto count = sizeof(values)/sizeof(values[0]);
     auto result = env->NewLongArray(count);

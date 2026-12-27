@@ -329,7 +329,7 @@ u32 MelonInstance::runFrame()
     const auto renderStart = SessionMeter::ns();
     const int profile = SessionMeter::profile.load();
     if (Turbo28::on(Turbo28::Monitor) && ((coreTick28++ & 31u)==0))
-        Turbo28::cpu[instanceId].store(sched_getcpu(), std::memory_order_relaxed);
+        Turbo28::sampleCore(instanceId, sched_getcpu());
     const bool mobile = Turbo28::on(Turbo28::Adreno);
     if (isRenderConfigurationDirty || appliedProfile != profile || mobile != adreno28)
     {
@@ -363,6 +363,18 @@ u32 MelonInstance::runFrame()
     const bool hidden = LocalSession::showSecond.load() != (instanceId == 1);
     const int requestedFps = LocalSession::target(instanceId);
     const bool fast = requestedFps != 60;
+    // The 3D renderer latches this at submission, not at the first line.
+    nds->GPU.GroupRows29 = requestedFps >= 480 && Turbo28::on(Turbo28::Rows) &&
+        currentRenderer == Renderer::Software && !SessionMeter::paired.load();
+    // Discard only the host conversion. The DS mixer, channel clocks, capture
+    // and I2S continue, and P2 remains silent as before.
+    if (instanceId == 0) {
+        const bool silent = Turbo28::mute(requestedFps);
+        if (silent != nds->SPU.DiscardHostOutput) {
+            nds->SPU.DrainOutput();
+            nds->SPU.DiscardHostOutput = silent;
+        }
+    }
     const int skip = SessionMeter::skip.load();
     // Decide before scanline zero, including screenshot and rewind consumers.
     const bool rewindDue = instanceId == 0 && rewindManager.ShouldCaptureState(frame + 1);

@@ -63,12 +63,12 @@ object LocalPlayers {
     @Volatile private var sampledAt = -5000L
 
     @Synchronized fun setOptions28(context: Context, value: Int) {
-        prefs(context).edit().putInt("turbo28", value and 31).apply()
+        prefs(context).edit().putInt("turbo28", value and 63).apply()
         applyOptions28(context, value)
     }
 
     private fun applyOptions28(context: Context, value: Int) {
-        val bits = value and 31
+        val bits = value and 63
         if (measuring != null && bits != options28) mixed = true
         options28 = bits
         monitorContext = if (bits and 16 != 0) context.applicationContext else null
@@ -78,9 +78,9 @@ object LocalPlayers {
         record("turbo28=$bits")
     }
 
-    private fun experimentLabel() = listOf("20 FPS","ADPF","Mudo","GPU","Monitor")
+    private fun experimentLabel() = listOf("20 FPS","ADPF","Mudo","GPU","Monitor","3D em blocos")
         .filterIndexed { index, _ -> options28 and (1 shl index) != 0 }
-        .joinToString(" + ").ifEmpty { "Base 2.7.1" }
+        .joinToString(" + ").ifEmpty { "Sem extras" }
 
     private var pending: Context? = null
     private var measuring: Context? = null
@@ -207,7 +207,7 @@ object LocalPlayers {
         val runs = previous(context)
         val recent = (0 until runs.length()).map { runs.getJSONObject(it) }
         val prefix = "v2/$primaryGroup/${if (active) peerGroup else ""}/${if (second) 2 else 1}/"
-        val key = recent.firstOrNull { it.getString("group").startsWith(prefix) }?.getString("group")
+        val key = recent.firstOrNull { it.getBoolean("valid") && it.getString("group").startsWith(prefix) }?.getString("group")
         val best = recent.filter { it.getBoolean("valid") && it.getString("group")==key }.maxByOrNull { it.getDouble("score") }
         val ranking = best?.let { "Maior velocidade do grupo · " + it.getString("label") }
             ?: "Sem medição comparável. Mantenha a mesma cena durante o teste."
@@ -236,6 +236,10 @@ object LocalPlayers {
         result = stamp + " package=${context.packageName} epochMs=${System.currentTimeMillis()} benchmark turbo28=$options28 profile=$profile skip=$skip selected=${if (second) 2 else 1} start " + deviceSample(context)
         record(result)
         baseline = (0..(if (active) 1 else 0)).map { SecondaryMelonEmulator.counters(it) }
+        val selected = baseline.getOrNull(startPlayer - 1) ?: baseline.first()
+        val backend = listOf("Software","OpenGL","Compute").getOrNull(selected[9].toInt()) ?: "?"
+        val goal = if (selected[18] > 0L) "%.1f×".format(selected[18]/60.0) else "livre"
+        startLabel = "$backend · meta $goal · $startLabel"
         windows = baseline.map { SpeedWindows(it) }
         started = android.os.SystemClock.elapsedRealtime()
         SecondaryMelonEmulator.benchmark(true)
@@ -258,9 +262,9 @@ object LocalPlayers {
         SecondaryMelonEmulator.benchmark(false)
         val valid = !interrupted && !mixed && baseline.size == (if (active) 2 else 1)
         val label = "$buildLabel · $startLabel · " + speeds.mapIndexed { i, speed ->
-            "P${i+1} %.1f%%".format(speed)
+            "P${i+1} %.2f×".format(speed/100)
         }.joinToString(" · ") + windows.joinToString(" / ", prefix = " · ≥8× ") { "${it.atEight}/${it.total}" } + if (valid) "" else " (parcial)"
-        val group = "v2/$primaryGroup/${if (active) peerGroup else ""}/$startPlayer/" + baseline.joinToString("/") { v -> tracked.joinToString(",") { v[it].toString() } }
+        val group = "v2/$primaryGroup/${if (active) peerGroup else ""}/$startPlayer/$profile/$skip/$options28/" + baseline.joinToString("/") { v -> tracked.joinToString(",") { v[it].toString() } }
         val runs = org.json.JSONArray()
         runs.put(org.json.JSONObject().put("label",label).put("valid",valid).put("group",group)
             .put("score",speeds.minOrNull() ?: 0.0).put("report",result))
