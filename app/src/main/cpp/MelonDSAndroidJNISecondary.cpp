@@ -1,3 +1,4 @@
+#include "Turbo28.h"
 #include "TurboTiming.h"
 #include "WorkHistogram.h"
 #include "LocalSession.h"
@@ -56,6 +57,7 @@ namespace
         double frameLimitError = 0.0;
         int lastTarget = 60;
         TurboTiming turboClock;
+        Turbo28::HintBlock hintBlock;
 
         const bool ready = MelonDSAndroid::start(kSecondaryInstanceId);
         pthread_mutex_lock(&secondaryMutex);
@@ -79,6 +81,7 @@ namespace
                     pthread_cond_wait(&secondaryCond, &secondaryMutex);
 
                 frameLimitError = 0;
+                hintBlock.reset();
                 turboClock.reset();
                 lastMeasureFpsTick = lastTick = secondaryNowMs();
                 secondaryObservedFrames = 0;
@@ -92,17 +95,17 @@ namespace
             }
             pthread_mutex_unlock(&secondaryMutex);
 
-            const bool useHints = supportsHints && SessionMeter::profile.load() == 2;
+            const bool useHints = supportsHints && (SessionMeter::profile.load() == 2 || Turbo28::on(Turbo28::Hints));
             if (useHints && !hint) {
                 hint = std::make_unique<NdkPerformanceHintManager>();
-                hint->createSession(gettid(), lastTarget > 0 ? 1000000000LL/lastTarget : 1000000LL);
+                hint->createSession(gettid(), 16666666LL);
             } else if (!useHints && hint) {
                 hint->destroySession();
                 hint.reset();
             }
             auto workStart = hint ? SessionMeter::ns() : 0;
             u32 nLines = MelonDSAndroid::loop(kSecondaryInstanceId);
-            if (hint) hint->reportActualWorkDuration(SessionMeter::ns()-workStart);
+            hintBlock.send(hint.get(),lastTarget,hint ? SessionMeter::ns()-workStart : 0);
 
             double currentTick = secondaryNowMs();
             double delay = currentTick - lastTick;
@@ -111,7 +114,7 @@ namespace
             if (target != lastTarget) {
                 frameLimitError = 0;
                 lastTarget = target;
-                if (hint) hint->updateTargetWorkDuration(target > 0 ? 1000000000LL/target : 1000000LL);
+
             }
             if (target > 60) {
                 frameLimitError = 0;
@@ -453,6 +456,14 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_benchmark(JNIEnv*, jobject, jboole
     SessionMeter::benchmarkUntil = start ? SessionMeter::ns()+30000000000LL : 0;
 }
 
+JNIEXPORT void JNICALL
+Java_me_magnum_melonds_SecondaryMelonEmulator_turboOptions(JNIEnv*, jobject, jint bits)
+{
+    Turbo28::options = unsigned(bits) & 31u;
+    Turbo28::cpu[0] = -1;
+    Turbo28::cpu[1] = -1;
+}
+
 JNIEXPORT jlongArray JNICALL
 Java_me_magnum_melonds_SecondaryMelonEmulator_counters(JNIEnv* env, jobject, jint id)
 {
@@ -471,7 +482,7 @@ Java_me_magnum_melonds_SecondaryMelonEmulator_counters(JNIEnv* env, jobject, jin
         p.gpuNs.load(), p.gpuSamples.load(), p.repeats.load(),
         p.semaphoreNs.load(), p.mutexNs.load(), p.hidden.load(), p.threaded.load(),
         p.uploads.load(), p.rewindDraws.load(), LocalSession::target(id), LocalSession::fastForward.load() && SessionMeter::paired.load() && SessionMeter::guarded.load(), SessionMeter::factor[id].load(), SessionMeter::histogram[id].p95(),
-        p.displayLimit.load(), p.overBudget.load(), p.stalls.load(), p.rewindDeferred.load(), p.lateWake.load()
+        p.displayLimit.load(), p.overBudget.load(), p.stalls.load(), p.rewindDeferred.load(), p.lateWake.load(), Turbo28::cpu[id].load()
     };
     auto count = sizeof(values)/sizeof(values[0]);
     auto result = env->NewLongArray(count);

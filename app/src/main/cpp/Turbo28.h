@@ -1,0 +1,32 @@
+#pragma once
+#include <cstdint>
+#include <atomic>
+namespace Turbo28 {
+enum : unsigned { Light=1, Hints=2, Quiet=4, Adreno=8, Monitor=16 };
+inline std::atomic<unsigned> options{0};
+inline std::atomic<int> cpu[2]{{-1},{-1}};
+inline bool on(unsigned bit) { return (options.load(std::memory_order_relaxed)&bit)!=0; }
+inline bool mute(int fps) { return on(Quiet) && (fps>60 || fps<=0); }
+
+// Sum actual work for a short fixed-size block. No sleeping or CPU pinning.
+struct HintBlock {
+    int rate=60, width=1, count=0;
+    int64_t sum=0;
+    void reset() { count=0; sum=0; }
+    template<class Session>
+    void send(Session* session,int fps,int64_t ns) {
+        if (!session) { reset(); rate=60; width=1; return; }
+        int n = on(Hints) && fps>=240 ? (fps>=480 ? 4 : 2) : 1;
+        if (rate!=fps || width!=n) {
+            reset(); rate=fps; width=n;
+            session->updateTargetWorkDuration(fps>0 ? (1000000000LL*n)/fps : 1000000LL);
+        }
+        if (ns<=0) return;
+        sum+=ns;
+        if (++count==width) {
+            session->reportActualWorkDuration(sum);
+            reset();
+        }
+    }
+};
+}

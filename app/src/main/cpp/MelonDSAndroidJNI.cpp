@@ -1,3 +1,4 @@
+#include "Turbo28.h"
 #include "TurboTiming.h"
 #include "LocalSession.h"
 #include <algorithm>
@@ -590,6 +591,7 @@ void* emulate(void*)
     double frameLimitError = 0.0;
     int lastTarget = 60;
     TurboTiming turboClock;
+    Turbo28::HintBlock hintBlock;
 
     MelonDSAndroid::start();
 
@@ -609,6 +611,7 @@ void* emulate(void*)
                 pthread_cond_wait(&emuThreadCond, &emuThreadMutex);
 
             frameLimitError = 0;
+            hintBlock.reset();
             turboClock.reset();
             lastMeasureFpsTick = lastTick = getCurrentMillis();
             observedFrames = 0;
@@ -627,8 +630,7 @@ void* emulate(void*)
         u32 nLines = MelonDSAndroid::loop();
 
         auto frameDuration = std::chrono::steady_clock::now() - frameStart;
-        if (performanceHintSession != nullptr)
-            performanceHintSession->reportActualWorkDuration(std::chrono::nanoseconds(frameDuration).count());
+        hintBlock.send(performanceHintSession, lastTarget, std::chrono::nanoseconds(frameDuration).count());
 
         double currentTick = getCurrentMillis();
         double delay = currentTick - lastTick;
@@ -638,8 +640,7 @@ void* emulate(void*)
         if (target != lastTarget) {
             frameLimitError = 0;
             lastTarget = target;
-            if (performanceHintSession)
-                performanceHintSession->updateTargetWorkDuration(target > 0 ? 1000000000LL/target : FRAME_DURATION_1000FPS_NS);
+
         }
         if (target > 60) {
             frameLimitError = 0;

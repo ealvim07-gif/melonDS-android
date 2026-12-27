@@ -96,6 +96,8 @@ private:
     std::unique_ptr<SaveManager> ndsSave;
     std::unique_ptr<SaveManager> gbaSave;
     std::unique_ptr<SaveManager> firmwareSave;
+    bool adreno28 = false;
+    unsigned coreTick28 = 0;
     int appliedProfile = -1;
     FrameUploadPolicy uploads;
     TurboRewind rewindGate;

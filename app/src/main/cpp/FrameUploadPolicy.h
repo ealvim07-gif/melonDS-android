@@ -10,6 +10,7 @@ struct FrameUploadPolicy {
     int64_t next = 0;
     int64_t work = 0;
     int remaining = 0;
+    bool lightActive=false;
     bool wasHidden = true;
     int previousProfile = -1, previousManual = -2;
     bool previousFast = false, pressure = false;
@@ -19,7 +20,17 @@ struct FrameUploadPolicy {
         if (ns > 0 && ns < 150000000)
             work = work ? (work * 7 + ns) / 8 : ns;
     }
-    bool show(bool hidden, bool fast, int profile, int manual, int64_t now, int target=0) {
+    bool show(bool hidden, bool fast, int profile, int manual, int64_t now, int target=0, bool light=false) {
+        const bool reduced=light && !hidden && manual<0 && fast && target>=480;
+        if (lightActive!=reduced) {
+            next=0; remaining=0; lastHighSpeedDraw=0; turbo.reset(); lightActive=reduced;
+        }
+        if (reduced) {
+            displayLimit=20;
+            wasHidden=false;
+            previousProfile=profile; previousFast=fast; previousManual=manual;
+            return upload(false,true,now,displayLimit);
+        }
         displayLimit=0;
         const bool high = !hidden && fast && manual < 0 && profile == 0 && target >= 480;
         if (!high && lastHighSpeedDraw) { lastHighSpeedDraw=0; next=0; remaining=0; }

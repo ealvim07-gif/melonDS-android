@@ -56,6 +56,32 @@ object LocalPlayers {
         history.addLast(android.os.SystemClock.elapsedRealtime() to "${System.currentTimeMillis()} $event")
     }
 
+    @Volatile var options28 = 0
+        private set
+    @Volatile private var monitorContext: Context? = null
+    @Volatile private var monitorText = ""
+    @Volatile private var sampledAt = -5000L
+
+    @Synchronized fun setOptions28(context: Context, value: Int) {
+        prefs(context).edit().putInt("turbo28", value and 31).apply()
+        applyOptions28(context, value)
+    }
+
+    private fun applyOptions28(context: Context, value: Int) {
+        val bits = value and 31
+        if (measuring != null && bits != options28) mixed = true
+        options28 = bits
+        monitorContext = if (bits and 16 != 0) context.applicationContext else null
+        monitorText = ""
+        sampledAt = -5000L
+        SecondaryMelonEmulator.turboOptions(bits)
+        record("turbo28=$bits")
+    }
+
+    private fun experimentLabel() = listOf("20 FPS","ADPF","Mudo","GPU","Monitor")
+        .filterIndexed { index, _ -> options28 and (1 shl index) != 0 }
+        .joinToString(" + ").ifEmpty { "Base 2.7.1" }
+
     private var pending: Context? = null
     private var measuring: Context? = null
     private var started = 0L
@@ -63,6 +89,8 @@ object LocalPlayers {
         var total = 0
         var atEight = 0
         var minimum = Double.POSITIVE_INFINITY
+        var belowFour = 0
+        var elapsedMs = 0L
         fun add(v: LongArray) {
             val elapsed = v[0] - last[0]
             if (elapsed < 800_000_000L) return
@@ -70,11 +98,13 @@ object LocalPlayers {
             last = v
             if (cycles < 0) return
             val speed = cycles * 1e9 / elapsed / 33513982.0
+            if (speed < 4.0) belowFour++
+            elapsedMs += elapsed/1_000_000L
             total++
             if (speed >= 8.0) atEight++
             minimum = minOf(minimum, speed)
         }
-        fun report() = " windows8x=$atEight/$total minWindowX=" +
+        fun report() = " windowMs=$elapsedMs below4x=$belowFour/$total windows8x=$atEight/$total minWindowX=" +
             (if (total == 0) "NA" else "%.3f".format(java.util.Locale.ROOT, minimum))
     }
     private var windows = emptyList<SpeedWindows>()
@@ -119,6 +149,7 @@ object LocalPlayers {
             .joinToString("") { "%02x".format(it) }
         peerGroup = ""
         val saved = prefs(context)
+        applyOptions28(context, saved.getInt("turbo28", 0))
         applyProfile(saved.getInt("profile",0).coerceIn(0,3), saved.getInt("skip",-1).coerceIn(-1,3))
         speedFallback.value = false
         for (id in 0..1) SecondaryMelonEmulator.speedPreset(id,speedFactor(context,id))
@@ -137,14 +168,14 @@ object LocalPlayers {
         context.assets.open("build-revisions.txt").bufferedReader().use { it.readText().trim() }
     }.getOrDefault("local")
 
-    private fun deviceSample(context: Context): String {
+    private fun deviceSample(context: Context, memorySample: Boolean = true): String {
         val mhz = (0..15).mapNotNull { id ->
             runCatching {
                 val khz = File("/sys/devices/system/cpu/cpu$id/cpufreq/scaling_cur_freq").readText().trim().toLong()
                 "$id=" + khz/1000
             }.getOrNull()
         }
-        return thermal(context) + " pssKiB=" + android.os.Debug.getPss() +
+        return thermal(context) + (if (memorySample) " pssKiB=" + android.os.Debug.getPss() else "") +
             " cpuMHz=" + mhz.joinToString(",").ifEmpty { "NA" }
     }
 
@@ -183,7 +214,7 @@ object LocalPlayers {
         val info = revisions(context)
         val mode = info.substringAfter("mode=arm64-","local").substringBefore(" ")
         val run = info.substringAfter("run=","?").substringBefore(" ")
-        return "${speedMessage()}\n$mode · build $run\n$status · frameskip ${if (skip < 0) "auto" else skip.toString()}\n$live\n\n$ranking\n\nRecentes · mais nova primeiro\n" +
+        return "${speedMessage()}\n$mode · build $run\n${experimentLabel()}\n$monitorText\n$status · frameskip ${if (skip < 0) "auto" else skip.toString()}\n$live\n\n$ranking\n\nRecentes · mais nova primeiro\n" +
             recent.joinToString("\n") { it.getString("label") }
     }
 
@@ -199,10 +230,10 @@ object LocalPlayers {
         measuring = context
         mixed = false
         startPlayer = if (second) 2 else 1
-        startLabel = profileName() + " · FS " + (if (skip < 0) "auto" else skip.toString())
+        startLabel = experimentLabel() + " · " + profileName() + " · FS " + (if (skip < 0) "auto" else skip.toString())
         val stamp = revisions(context)
         buildLabel = stamp.substringAfter("mode=arm64-","local").substringBefore(" ")
-        result = stamp + " package=${context.packageName} epochMs=${System.currentTimeMillis()} benchmark profile=$profile skip=$skip selected=${if (second) 2 else 1} start " + deviceSample(context)
+        result = stamp + " package=${context.packageName} epochMs=${System.currentTimeMillis()} benchmark turbo28=$options28 profile=$profile skip=$skip selected=${if (second) 2 else 1} start " + deviceSample(context)
         record(result)
         baseline = (0..(if (active) 1 else 0)).map { SecondaryMelonEmulator.counters(it) }
         windows = baseline.map { SpeedWindows(it) }
@@ -248,6 +279,17 @@ object LocalPlayers {
         val now = android.os.SystemClock.elapsedRealtime()
         val readMemory = synchronized(this) { now-memoryAt >= 5000 }
         val pss = if (readMemory) android.os.Debug.getPss() else null
+        val ctx = monitorContext
+        if (ctx != null && now-sampledAt >= 2500) {
+            val reading = runCatching { deviceSample(ctx, false) }.getOrDefault("thermal=NA")
+            synchronized(this) {
+                if (ctx === monitorContext) {
+                    sampledAt = now
+                    monitorText = reading
+                    record("monitor28 $reading")
+                }
+            }
+        }
         return sampleCounters(pss)
     }
 
@@ -284,7 +326,7 @@ object LocalPlayers {
         val runs = previous(context)
         val reports = (0 until runs.length()).joinToString("\n") { runs.getJSONObject(it).getString("report") }
         val now = android.os.SystemClock.elapsedRealtime()
-        return "$reports\nAndroid ${android.os.Build.VERSION.SDK_INT} ${android.os.Build.MODEL} profile=$profile skip=$skip\n" +
+        return "$reports\nAndroid ${android.os.Build.VERSION.SDK_INT} ${android.os.Build.MODEL} profile=$profile skip=$skip turbo28=$options28\n" +
             "epochMs; ageMs=last frame age; presentFPS=new textures only; JIT -1 pending 0 off 1 on; SRAM 0 unloaded 1 new 2 loaded\n" +
             "cpuMs=emulator thread only; semaphoreMs and mutexMs=platform waits on that thread during benchmark, may overlap wireless; wirelessMs and paceMs included in waitMs; rasterSubmit within LCD; runFrameP95ms=upper bucket of runFrame wall time only during benchmark, excluding limiter and pacing. gpuIntervalMs=GL elapsed incl. idle, not GPU utilization\n$result\n" +
             SecondaryMelonEmulator.radioStats() + history.joinToString("\n") { (t, line) -> "sampleAgeMs=${now-t} $line" }

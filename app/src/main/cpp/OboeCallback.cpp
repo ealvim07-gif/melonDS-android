@@ -1,3 +1,5 @@
+#include "Turbo28.h"
+#include "LocalSession.h"
 #include "OboeCallback.h"
 #include "types.h"
 #include "Platform.h"
@@ -31,7 +33,8 @@ OboeCallback::onAudioReady(oboe::AudioStream *stream, void *audioData, int32_t n
 
     int num_in = currentInstance->readAudioOutput((s16*) audioData, len_in);
 
-    if (num_in < 1)
+    // Always drain the DS output queue, including while muted.
+    if (num_in < 1 || (Turbo28::on(Turbo28::Quiet) && Turbo28::mute(LocalSession::target(0))))
     {
         memset(audioData, 0, len * sizeof(s16) * 2);
         return oboe::DataCallbackResult::Continue;

@@ -1,3 +1,5 @@
+#include "Turbo28.h"
+#include <sched.h>
 #include "WorkHistogram.h"
 #include "LocalSession.h"
 #include <ctime>
@@ -326,8 +328,12 @@ u32 MelonInstance::runFrame()
     const auto cpuStart = SessionMeter::ns(CLOCK_THREAD_CPUTIME_ID);
     const auto renderStart = SessionMeter::ns();
     const int profile = SessionMeter::profile.load();
-    if (isRenderConfigurationDirty || appliedProfile != profile)
+    if (Turbo28::on(Turbo28::Monitor) && ((coreTick28++ & 31u)==0))
+        Turbo28::cpu[instanceId].store(sched_getcpu(), std::memory_order_relaxed);
+    const bool mobile = Turbo28::on(Turbo28::Adreno);
+    if (isRenderConfigurationDirty || appliedProfile != profile || mobile != adreno28)
     {
+        adreno28 = mobile;
         appliedProfile = profile;
         updateRenderer();
         isRenderConfigurationDirty = false;
@@ -344,7 +350,7 @@ u32 MelonInstance::runFrame()
     else if (currentRenderer == Renderer::Compute)
     {
         auto computeRenderSettings = static_cast<ComputeRenderSettings&>(*currentConfiguration->renderSettings);
-        int scale = appliedProfile ? 1 : computeRenderSettings.scale;
+        int scale = (appliedProfile || adreno28) ? 1 : computeRenderSettings.scale;
         screenWidth = 256 * scale;
         screenHeight = (192 + 1) * scale;
     }
@@ -364,7 +370,7 @@ u32 MelonInstance::runFrame()
         currentConfiguration->rewindCaptureSpacingSeconds, renderStart);
     if (rewindDue && !needsRewindCapture) ++meter.rewindDeferred;
     const bool needsScreenshot = instanceId == 0 && screenshotRenderer->isScreenshotPending();
-    const bool publish = uploads.show(hidden, fast, profile, skip, renderStart, requestedFps);
+    const bool publish = uploads.show(hidden, fast, profile, skip, renderStart, requestedFps, Turbo28::on(Turbo28::Light));
     meter.displayLimit.store(uploads.displayLimit,std::memory_order_relaxed);
     const bool draw = publish || needsScreenshot || needsRewindCapture;
     nds->GPU.OmitDisplay = !draw;
@@ -819,13 +825,13 @@ void MelonInstance::updateRenderer()
         case Renderer::OpenGl:
         {
             auto glRenderSettings = static_cast<OpenGlRenderSettings&>(*currentConfiguration->renderSettings);
-            static_cast<GLRenderer&>(nds->GPU.GetRenderer3D()).SetRenderSettings(appliedProfile != 2 && glRenderSettings.betterPolygons, appliedProfile ? 1 : glRenderSettings.scale);
+            static_cast<GLRenderer&>(nds->GPU.GetRenderer3D()).SetRenderSettings(!adreno28 && appliedProfile != 2 && glRenderSettings.betterPolygons, (appliedProfile || adreno28) ? 1 : glRenderSettings.scale);
             break;
         }
         case Renderer::Compute:
         {
             auto computeRenderSettings = static_cast<ComputeRenderSettings&>(*currentConfiguration->renderSettings);
-            static_cast<ComputeRenderer&>(nds->GPU.GetRenderer3D()).SetRenderSettings(appliedProfile ? 1 : computeRenderSettings.scale, appliedProfile != 2 && computeRenderSettings.highResCoordinates);
+            static_cast<ComputeRenderer&>(nds->GPU.GetRenderer3D()).SetRenderSettings((appliedProfile || adreno28) ? 1 : computeRenderSettings.scale, !adreno28 && appliedProfile != 2 && computeRenderSettings.highResCoordinates);
             break;
         }
         default: __builtin_unreachable();
