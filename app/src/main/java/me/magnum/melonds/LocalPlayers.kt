@@ -59,6 +59,25 @@ object LocalPlayers {
     private var pending: Context? = null
     private var measuring: Context? = null
     private var started = 0L
+    private class SpeedWindows(var last: LongArray) {
+        var total = 0
+        var atEight = 0
+        var minimum = Double.POSITIVE_INFINITY
+        fun add(v: LongArray) {
+            val elapsed = v[0] - last[0]
+            if (elapsed < 800_000_000L) return
+            val cycles = v[3] - last[3]
+            last = v
+            if (cycles < 0) return
+            val speed = cycles * 1e9 / elapsed / 33513982.0
+            total++
+            if (speed >= 8.0) atEight++
+            minimum = minOf(minimum, speed)
+        }
+        fun report() = " windows8x=$atEight/$total minWindowX=" +
+            (if (total == 0) "NA" else "%.3f".format(java.util.Locale.ROOT, minimum))
+    }
+    private var windows = emptyList<SpeedWindows>()
     private var baseline = emptyList<LongArray>()
     private var result = ""
     private var memoryAt = -10000L
@@ -83,7 +102,7 @@ object LocalPlayers {
         if (measuring != null) mixed = true
     }
 
-    fun speedFactor(context: Context, id: Int) = prefs(context).getInt("factor$id",2)
+    fun speedFactor(context: Context, id: Int) = prefs(context).getInt("factor$id",16)
 
     @Synchronized fun setSpeedFactor(context: Context, id: Int, factor: Int) {
         require(id in 0..1 && factor in listOf(0,2,3,4,8,16))
@@ -186,6 +205,7 @@ object LocalPlayers {
         result = stamp + " package=${context.packageName} epochMs=${System.currentTimeMillis()} benchmark profile=$profile skip=$skip selected=${if (second) 2 else 1} start " + deviceSample(context)
         record(result)
         baseline = (0..(if (active) 1 else 0)).map { SecondaryMelonEmulator.counters(it) }
+        windows = baseline.map { SpeedWindows(it) }
         started = android.os.SystemClock.elapsedRealtime()
         SecondaryMelonEmulator.benchmark(true)
     }
@@ -200,7 +220,7 @@ object LocalPlayers {
             summary.update(before)
             val end = SecondaryMelonEmulator.counters(id)
             mixed = mixed || changed(id,end)
-            result += "\nP${id+1} " + summary.update(end)
+            result += "\nP${id+1} " + summary.update(end) + windows[id].report()
             if (!summary.fresh || end[0]-before[0] !in 29000000000L..33000000000L) mixed = true
             speeds.add(summary.speed * 100)
         }
@@ -208,7 +228,7 @@ object LocalPlayers {
         val valid = !interrupted && !mixed && baseline.size == (if (active) 2 else 1)
         val label = "$buildLabel · $startLabel · " + speeds.mapIndexed { i, speed ->
             "P${i+1} %.1f%%".format(speed)
-        }.joinToString(" · ") + if (valid) "" else " (parcial)"
+        }.joinToString(" · ") + windows.joinToString(" / ", prefix = " · ≥8× ") { "${it.atEight}/${it.total}" } + if (valid) "" else " (parcial)"
         val group = "v2/$primaryGroup/${if (active) peerGroup else ""}/$startPlayer/" + baseline.joinToString("/") { v -> tracked.joinToString(",") { v[it].toString() } }
         val runs = org.json.JSONArray()
         runs.put(org.json.JSONObject().put("label",label).put("valid",valid).put("group",group)
@@ -240,7 +260,8 @@ object LocalPlayers {
             val data = SecondaryMelonEmulator.counters(id)
             if (id == 0) speedFallback.value = data[54] != 0L
             if (measuring != null && changed(id,data)) mixed = true
-            targets[id] = data[18]
+            if (measuring != null) windows.getOrNull(id)?.add(data)
+            targets[id] = data[53]
             val line = meters[id].update(data)
             if (measuring != null && !meters[id].fresh) mixed = true
             return line

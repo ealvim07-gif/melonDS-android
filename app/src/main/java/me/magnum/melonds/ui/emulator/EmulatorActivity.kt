@@ -306,7 +306,7 @@ class EmulatorActivity : AppCompatActivity() {
         binding.quickSettings.setOnClickListener { quickSettings() }
         binding.quickSpeed.setOnClickListener {
             frontendInputHandler.onFastForwardPressed()
-            if (!LocalPlayers.pinned(applicationContext)) Toast.makeText(this,LocalPlayers.speedMessage(),Toast.LENGTH_SHORT).show()
+            if (!LocalPlayers.pinned(applicationContext)) Toast.makeText(this, if (frontendInputHandler.fastForwardEnabled) LocalPlayers.speedMessage() else "Avanço desligado · velocidade normal",Toast.LENGTH_SHORT).show()
         }
         binding.quickSpeed.setOnLongClickListener {
             chooseSpeed(if (LocalPlayers.second) 1 else 0)
@@ -1148,9 +1148,9 @@ class EmulatorActivity : AppCompatActivity() {
 
     private fun chooseSpeed(id: Int) {
         val factors = intArrayOf(2,3,4,8,16,0)
-        val labels = arrayOf("2×  ·  recomendado", "3×  ·  até 180 FPS", "4×  ·  até 240 FPS", "8×  ·  até 480 FPS", "16×  ·  até 960 FPS", "Usar configuração geral")
+        val labels = arrayOf("2×  ·  até 120 FPS", "3×  ·  até 180 FPS", "4×  ·  até 240 FPS", "8×  ·  até 480 FPS", "16×  ·  até 960 FPS", "Usar configuração geral")
         AlertDialog.Builder(this)
-            .setTitle("Avanço rápido · P${id+1}\nA velocidade real depende do aparelho")
+            .setTitle("Avanço rápido · P${id+1}\nEscolha para acelerar o jogador visível")
             .setNeutralButton(if (LocalPlayers.pinned(applicationContext)) "Desativar avanço fixo" else "Fixar avanço ao jogar") { _, _ ->
                 val enable = !LocalPlayers.pinned(applicationContext)
                 LocalPlayers.pin(applicationContext, enable)
@@ -1159,10 +1159,18 @@ class EmulatorActivity : AppCompatActivity() {
                 Toast.makeText(this, if (enable) "Avanço fixo para P1 e P2 · segure ⏩ para desativar" else "Velocidade normal", Toast.LENGTH_LONG).show()
             }
             .setSingleChoiceItems(labels, factors.indexOf(LocalPlayers.speedFactor(applicationContext,id))) { dialog, index ->
-                LocalPlayers.setSpeedFactor(applicationContext,id,factors[index])
+                val factor = factors[index]
+                LocalPlayers.setSpeedFactor(applicationContext,id,factor)
+                val visible = id == (if (LocalPlayers.second) 1 else 0)
+                if (visible && factor > 0 && !MelonEmulator.fastForwardActive()) {
+                    MelonEmulator.setFastForwardEnabled(true)
+                }
                 dialog.dismiss()
-                refreshTools()
-                Toast.makeText(this,"P${id+1} · ${speedLabel(id)} · segure ⏩ para configurar",Toast.LENGTH_SHORT).show()
+                frontendInputHandler.syncSpeed()
+                val message = if (visible && MelonEmulator.fastForwardActive())
+                    LocalPlayers.speedMessage()
+                else "P${id+1} · ${speedLabel(id)} salvo · toque em ⏩ para acelerar ao jogar"
+                Toast.makeText(this,message,Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancelar",null).show()
     }

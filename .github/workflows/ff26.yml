@@ -1,7 +1,7 @@
-name: FF 2.6.1 ARM64
+name: FF 2.7.1 ARM64
 on:
   push:
-    branches: [perf/ff261]
+    branches: [perf/ff271]
 permissions:
   contents: write
 jobs:
@@ -43,12 +43,12 @@ jobs:
         run: |
           set -eu
           dir=$(mktemp -d)
-          cp verified/O3-ThinLTO-rc/*.apk "$dir/melonDS-2.6.1-FF-arm64.apk"
-          cp verified/O3-ThinLTO-rc/{certificate.txt,build-revisions.txt} FF261.md "$dir/"
+          cp verified/O3-ThinLTO-rc/*.apk "$dir/melonDS-2.7.1-FF-arm64.apk"
+          cp verified/O3-ThinLTO-rc/{certificate.txt,build-revisions.txt} FF271.md "$dir/"
           cd "$dir"
           sha256sum *.apk | tee SHA256SUMS
-          git init -b "ff261-$GITHUB_RUN_ID"
+          git init -b "ff271-$GITHUB_RUN_ID"
           git add .
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Verified FF 2.6.1 ARM64 build'
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Verified FF 2.7.1 ARM64 build'
           gh auth setup-git
-          git push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/ff261-$GITHUB_RUN_ID"
+          git push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/ff271-$GITHUB_RUN_ID"
