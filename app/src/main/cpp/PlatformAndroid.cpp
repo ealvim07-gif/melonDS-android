@@ -472,8 +472,10 @@ namespace Platform
         const int id = emulatorInstance->getInstanceId();
         const auto begin = SessionMeter::ns();
         const auto previousTimeouts = timedOutWaits;
-        SessionMeter::RadioReceive waiting(id);
-        const auto result = MPInterface::Get().RecvHostPacket(id, data, timestamp);
+        const auto result = [&] {
+            SessionMeter::RadioReceive waiting(id);
+            return MPInterface::Get().RecvHostPacket(id, data, timestamp);
+        }();
         if (result > 0) ++LocalSession::received[id];
         const auto elapsed = SessionMeter::ns() - begin;
         SessionMeter::player[id].wait += elapsed;
@@ -489,8 +491,10 @@ namespace Platform
         const int id = emulatorInstance->getInstanceId();
         const auto begin = SessionMeter::ns();
         const auto previousTimeouts = timedOutWaits;
-        SessionMeter::RadioReceive waiting(id);
-        const auto result = MPInterface::Get().RecvReplies(id, data, timestamp, aidmask);
+        const auto result = [&] {
+            SessionMeter::RadioReceive waiting(id);
+            return MPInterface::Get().RecvReplies(id, data, timestamp, aidmask);
+        }();
         if (result > 0) ++LocalSession::received[id];
         const auto elapsed = SessionMeter::ns() - begin;
         SessionMeter::player[id].wait += elapsed;

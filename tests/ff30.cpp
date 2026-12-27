@@ -28,6 +28,30 @@ int main() {
         assert(!guarded);
         pair(false);
     }
+    // Use the real pace() and opposite worker on two OS threads.
+    for(int sender=0;sender<2;++sender) {
+        const int receiver=1-sender;
+        pair(true);
+        player[sender].cycles+=560190*3;
+        std::atomic<int> ready{0},done{0};
+        std::thread radio([&]{
+            for(int n=1;n<=1000;++n) {
+                pace(receiver);
+                RadioReceive request(receiver);
+                ready=n;
+                while(done.load()<n) std::this_thread::yield();
+            }
+        });
+        for(int n=1;n<=1000;++n) {
+            while(ready.load()<n) std::this_thread::yield();
+            pace(sender);
+            assert(assisted[receiver]);
+            done=n;
+        }
+        radio.join();
+        assert(!receiving[receiver]);
+        pair(false);
+    }
     FrameUploadPolicy f;
     int64_t t=1000000000;
     auto run=[&](int ms,int rate) {
