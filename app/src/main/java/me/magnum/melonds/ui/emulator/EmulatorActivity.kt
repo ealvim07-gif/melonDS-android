@@ -1205,7 +1205,7 @@ class EmulatorActivity : AppCompatActivity() {
     private fun quickSettings() {
         if (!viewModel.emulatorState.value.isRunning() || activeOverlays.hasActiveOverlays()) return
         val items = arrayOf("Perfis de desempenho e frameskip", "Configurações · JIT, renderizador e avanço rápido",
-            "Medir por 30 segundos", "Resultados e configuração ativa", "Exportar diagnóstico TXT", "Menu circular do jogo", "Avanço rápido · P1 ${speedLabel(0)} / P2 ${speedLabel(1)}", "Central de saves e backups", "Dream World · visita local", "C-Gear · configurar Game Sync", "Snapdragon 2.9 · ajustes e diagnóstico")
+            "Medir por 30 segundos", "Resultados e configuração ativa", "Exportar diagnóstico TXT", "Menu circular do jogo", "Avanço rápido · P1 ${speedLabel(0)} / P2 ${speedLabel(1)}", "Central de saves e backups", "Dream World · visita local", "C-Gear · configurar Game Sync", "Snapdragon 3.0 · ajustes e diagnóstico")
         AlertDialog.Builder(this).setTitle("Emulador · " + LocalPlayers.profileName())
             .setItems(items) { _, index ->
                 when (index) {
@@ -1243,7 +1243,7 @@ class EmulatorActivity : AppCompatActivity() {
 
     private fun turboOptions28() {
         val names = arrayOf(
-            "Avanço leve · exibir até 20 FPS em 8× ou 16× com frameskip automático",
+            "Avanço leve · exibir de 20 a 30 FPS conforme a carga em 8× ou 16× com frameskip automático",
             "ADPF · agrupar medições e incluir P2 no Android compatível",
             "Silenciar e dispensar a conversão de áudio no avanço rápido",
             "Adreno · resolução 1× sem melhorias extras em OpenGL ou Compute",
@@ -1252,7 +1252,7 @@ class EmulatorActivity : AppCompatActivity() {
         )
         var bits = LocalPlayers.options28
         val checks = BooleanArray(names.size) { bits and (1 shl it) != 0 }
-        AlertDialog.Builder(this).setTitle("Snapdragon 2.9 · experimental")
+        AlertDialog.Builder(this).setTitle("Snapdragon 3.0 · experimental")
             .setMultiChoiceItems(names, checks) { _, i, enabled ->
                 bits = if (enabled) bits or (1 shl i) else bits and (1 shl i).inv()
             }

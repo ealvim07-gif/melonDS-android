@@ -11,6 +11,8 @@ struct FrameUploadPolicy {
     int64_t work = 0;
     int remaining = 0;
     bool lightActive=false;
+    int lightHz=20;
+    int64_t reviewAt=0;
     bool wasHidden = true;
     int previousProfile = -1, previousManual = -2;
     bool previousFast = false, pressure = false;
@@ -24,9 +26,18 @@ struct FrameUploadPolicy {
         const bool reduced=light && !hidden && manual<0 && fast && target>=480;
         if (lightActive!=reduced) {
             next=0; remaining=0; lastHighSpeedDraw=0; turbo.reset(); lightActive=reduced;
+            lightHz=20; reviewAt=now+250000000; work=0;
         }
         if (reduced) {
-            displayLimit=20;
+            // EWMA of the actual emulation cost, with hysteresis. Keep the
+            // existing low-cost path when the frame budget is tight.
+            if (now >= reviewAt && work>0) {
+                reviewAt=now+250000000;
+                if (work>7000000) lightHz=20;
+                else if (work<3500000) lightHz=30;
+                else if ((lightHz==20 && work<5500000) || (lightHz==30 && work>4500000)) lightHz=24;
+            }
+            displayLimit=lightHz;
             wasHidden=false;
             previousProfile=profile; previousFast=fast; previousManual=manual;
             return upload(false,true,now,displayLimit);

@@ -78,7 +78,7 @@ object LocalPlayers {
         record("turbo28=$bits")
     }
 
-    private fun experimentLabel() = listOf("20 FPS","ADPF","Mudo","GPU","Monitor","3D em blocos")
+    private fun experimentLabel() = listOf("20–30 FPS","ADPF","Mudo","GPU","Monitor","3D em blocos")
         .filterIndexed { index, _ -> options28 and (1 shl index) != 0 }
         .joinToString(" + ").ifEmpty { "Sem extras" }
 

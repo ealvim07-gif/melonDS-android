@@ -90,10 +90,35 @@ inline void checkHealth(int id) {
 inline Counter benchmarkUntil{};
 inline std::condition_variable advanced;
 inline Counter baseline[2]{};
+// Each peer frame may release the other worker once while waiting for a
+// packet. Multiple polls within that same frame cannot mint more credit.
+inline bool receiving[2]{}, assisted[2]{};
+struct RadioReceive {
+    const int id;
+    explicit RadioReceive(int i) : id(i) {
+        std::lock_guard<std::mutex> lock(progress);
+        receiving[id]=true;
+        if (!assisted[id]) advanced.notify_all();
+    }
+    ~RadioReceive() {
+        std::lock_guard<std::mutex> lock(progress);
+        receiving[id]=false;
+    }
+    RadioReceive(const RadioReceive&)=delete;
+    RadioReceive& operator=(const RadioReceive&)=delete;
+};
+inline bool canAdvanceLocked(int id, int64_t lead) {
+    if (!paired.load() || lead <= 2*560190) return true;
+    const int peer=1-id;
+    if (!receiving[peer] || assisted[peer]) return false;
+    assisted[peer]=true;
+    return true;
+}
 inline void pair(bool ready) {
     std::lock_guard<std::mutex> lock(progress);
     if (ready && !paired.load()) {
         resetHealthLocked();
+        assisted[0]=assisted[1]=false;
         for(int i=0;i<2;++i) baseline[i]=player[i].cycles.load();
     }
     paired=ready;
@@ -111,10 +136,11 @@ inline void pace(int id) {
     std::unique_lock<std::mutex> lock(progress);
     if (!paired.load()) return;
     checkHealthLocked(id);
-    advanced.notify_one();
-    if (lead() <= 2*560190) return;
+    assisted[id]=false;
+    advanced.notify_all();
+    if (canAdvanceLocked(id,lead())) return;
     advanced.wait_for(lock, std::chrono::milliseconds(16), [&] {
-        return !paired.load() || lead() <= 2*560190;
+        return canAdvanceLocked(id,lead());
     });
     auto elapsed=ns()-start;
     player[id].wait+=elapsed;
