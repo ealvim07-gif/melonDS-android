@@ -1,7 +1,7 @@
-name: FF 3.0 ARM64
+name: FF 3.1 ARM64
 on:
   push:
-    branches: [perf/ff30]
+    branches: [perf/ff31]
 permissions:
   contents: write
 jobs:
@@ -26,6 +26,8 @@ jobs:
           timeout 30 "$RUNNER_TEMP/ff29"
           g++ -Iapp/src/main/cpp -std=c++20 -Wall -Wextra -Werror -pthread -fsanitize=undefined -O2 tests/ff30.cpp -o "$RUNNER_TEMP/ff30"
           timeout 20 "$RUNNER_TEMP/ff30"
+          g++ -Iapp/src/main/cpp -std=c++20 -Wall -Wextra -Werror -pthread -fsanitize=undefined -O2 tests/ff31.cpp -o "$RUNNER_TEMP/ff31"
+          timeout 20 "$RUNNER_TEMP/ff31"
           bash tests/run-local-mp.sh
           bash melonDS-android-lib/src/net/libslirp/test/cgear.sh
       - uses: actions/setup-java@v4
@@ -49,12 +51,12 @@ jobs:
         run: |
           set -eu
           dir=$(mktemp -d)
-          cp verified/O3-ThinLTO-rc/*.apk "$dir/melonDS-3.0-FF-arm64.apk"
-          cp verified/O3-ThinLTO-rc/{certificate.txt,build-revisions.txt} FF30.md "$dir/"
+          cp verified/O3-ThinLTO-rc/*.apk "$dir/melonDS-3.1-FF-arm64.apk"
+          cp verified/O3-ThinLTO-rc/{certificate.txt,build-revisions.txt} FF31.md "$dir/"
           cd "$dir"
           sha256sum *.apk | tee SHA256SUMS
-          git init -b "ff30-$GITHUB_RUN_ID"
+          git init -b "ff31-$GITHUB_RUN_ID"
           git add .
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Verified FF 3.0 ARM64 build'
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Verified FF 3.1 ARM64 build'
           gh auth setup-git
-          git push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/ff30-$GITHUB_RUN_ID"
+          git push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/ff31-$GITHUB_RUN_ID"

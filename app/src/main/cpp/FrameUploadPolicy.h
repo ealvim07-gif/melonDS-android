@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include "TurboTiming.h"
+#include "Turbo28.h"
 
 // Only presentation copies are optional. Never skip an NDS frame.
 struct FrameUploadPolicy {
@@ -12,30 +13,35 @@ struct FrameUploadPolicy {
     int remaining = 0;
     bool lightActive=false;
     int lightHz=20;
+    unsigned slowFrames=0, stableChecks=0;
     int64_t reviewAt=0;
     bool wasHidden = true;
     int previousProfile = -1, previousManual = -2;
     bool previousFast = false, pressure = false;
 
     void observe(int64_t ns) {
+        if (lightActive && ns>=12000000 && slowFrames<3) ++slowFrames;
         if (displayLimit) turbo.observe(ns);
         if (ns > 0 && ns < 150000000)
             work = work ? (work * 7 + ns) / 8 : ns;
     }
     bool show(bool hidden, bool fast, int profile, int manual, int64_t now, int target=0, bool light=false) {
-        const bool reduced=light && !hidden && manual<0 && fast && target>=480;
+        const bool reduced=light && !hidden && manual<0 && fast && Turbo28::highSpeed(target);
         if (lightActive!=reduced) {
             next=0; remaining=0; lastHighSpeedDraw=0; turbo.reset(); lightActive=reduced;
-            lightHz=20; reviewAt=now+250000000; work=0;
+            slowFrames=stableChecks=0; lightHz=20; reviewAt=now+250000000; work=0;
         }
         if (reduced) {
             // EWMA of the actual emulation cost, with hysteresis. Keep the
             // existing low-cost path when the frame budget is tight.
             if (now >= reviewAt && work>0) {
                 reviewAt=now+250000000;
-                if (work>7000000) lightHz=20;
+                if (work>7000000 || slowFrames>=3) {
+                    lightHz=20; stableChecks=0;
+                } else if (stableChecks<1) ++stableChecks;
                 else if (work<3500000) lightHz=30;
                 else if ((lightHz==20 && work<5500000) || (lightHz==30 && work>4500000)) lightHz=24;
+                slowFrames=0;
             }
             displayLimit=lightHz;
             wasHidden=false;

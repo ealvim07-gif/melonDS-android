@@ -51,7 +51,8 @@ internal class FrameSample {
         }
         val turbo = if (v.size >= 62 && old.size >= 62)
             " ffDisplayLimit=${v[57]} ffOverBudget=${delta(58)} ffWork25ms=${delta(59)} ffRewindDeferred=${delta(60)} ffLateWake500us=${delta(61)}" else ""
-        val work = " fresh=$fresh runFrameP95ms=$p95 txDelta=${delta(20)} rxDelta=${delta(21)} timeoutDelta=${delta(16)} rejectedDelta=${delta(15)} omitted=${delta(22)} wirelessMs=${delta(23)/1e6} paceMs=${delta(24)/1e6}" +
+        val cpuPct = String.format(Locale.ROOT, "%.1f", delta(4) / (seconds * 1e7))
+        val work = " threadCpuPct=$cpuPct fresh=$fresh runFrameP95ms=$p95 txDelta=${delta(20)} rxDelta=${delta(21)} timeoutDelta=${delta(16)} rejectedDelta=${delta(15)} omitted=${delta(22)} wirelessMs=${delta(23)/1e6} paceMs=${delta(24)/1e6}" +
             " compiled=${delta(25)} invalidated=${delta(26)} fastMem=${v[27]} block=${v[28]}"
         return String.format(Locale.ROOT,
             "dt=%.3fs emuFPS=%.2f presentFPS=%.2f speed=%.1f%% actual=%.3fx cpuMs=%.2f renderSubmitMs=%.2f waitMs=%.2f ",

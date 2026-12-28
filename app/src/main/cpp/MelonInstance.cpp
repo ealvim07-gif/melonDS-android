@@ -364,8 +364,8 @@ u32 MelonInstance::runFrame()
     const int requestedFps = LocalSession::target(instanceId);
     const bool fast = requestedFps != 60;
     // The 3D renderer latches this at submission, not at the first line.
-    nds->GPU.GroupRows29 = requestedFps >= 480 && Turbo28::on(Turbo28::Rows) &&
-        currentRenderer == Renderer::Software && !SessionMeter::paired.load();
+    nds->GPU.GroupRows29 = Turbo28::groupedRows(requestedFps,
+        currentRenderer == Renderer::Software, SessionMeter::paired.load());
     // Discard only the host conversion. The DS mixer, channel clocks, capture
     // and I2S continue, and P2 remains silent as before.
     if (instanceId == 0) {

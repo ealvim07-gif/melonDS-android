@@ -104,8 +104,9 @@ namespace
                 hint.reset();
             }
             auto workStart = hint ? SessionMeter::ns() : 0;
+            const int frameTarget = LocalSession::target(1);
             u32 nLines = MelonDSAndroid::loop(kSecondaryInstanceId);
-            hintBlock.send(hint.get(),lastTarget,hint ? SessionMeter::ns()-workStart : 0);
+            hintBlock.send(hint.get(),frameTarget,hint ? SessionMeter::ns()-workStart : 0);
 
             double currentTick = secondaryNowMs();
             double delay = currentTick - lastTick;

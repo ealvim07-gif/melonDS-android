@@ -110,6 +110,9 @@ object LocalPlayers {
     private var windows = emptyList<SpeedWindows>()
     private var baseline = emptyList<LongArray>()
     private var result = ""
+    private var minPeakMHz = Long.MAX_VALUE
+    private var maxPeakMHz = 0L
+    private var freqSamples = 0
     private var memoryAt = -10000L
     private var memory = 0L
 
@@ -228,6 +231,7 @@ object LocalPlayers {
         val context = pending ?: return
         pending = null
         measuring = context
+        minPeakMHz = Long.MAX_VALUE; maxPeakMHz = 0L; freqSamples = 0
         mixed = false
         startPlayer = if (second) 2 else 1
         startLabel = experimentLabel() + " · " + profileName() + " · FS " + (if (skip < 0) "auto" else skip.toString())
@@ -248,6 +252,7 @@ object LocalPlayers {
     private fun finishMeasurement(interrupted: Boolean) {
         val context = measuring ?: return
         measuring = null
+        if (freqSamples > 0) result += " peakMHzMin=$minPeakMHz peakMHzMax=$maxPeakMHz freqSamples=$freqSamples"
         result += " interrupted=$interrupted end " + deviceSample(context)
         val speeds = mutableListOf<Double>()
         baseline.forEachIndexed { id, before ->
@@ -290,6 +295,15 @@ object LocalPlayers {
                 if (ctx === monitorContext) {
                     sampledAt = now
                     monitorText = reading
+                    if (measuring != null) {
+                        val peak = reading.substringAfter("cpuMHz=", "").split(',')
+                            .mapNotNull { it.substringAfter('=', "").toLongOrNull() }.maxOrNull() ?: 0L
+                        if (peak > 0L) {
+                            freqSamples++
+                            minPeakMHz = minOf(minPeakMHz, peak)
+                            maxPeakMHz = maxOf(maxPeakMHz, peak)
+                        }
+                    }
                     record("monitor28 $reading")
                 }
             }

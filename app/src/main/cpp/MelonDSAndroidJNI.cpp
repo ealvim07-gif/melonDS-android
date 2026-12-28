@@ -627,10 +627,11 @@ void* emulate(void*)
 
         auto frameStart = std::chrono::steady_clock::now();
 
+        const int frameTarget = LocalSession::target(0);
         u32 nLines = MelonDSAndroid::loop();
 
         auto frameDuration = std::chrono::steady_clock::now() - frameStart;
-        hintBlock.send(performanceHintSession, lastTarget, std::chrono::nanoseconds(frameDuration).count());
+        hintBlock.send(performanceHintSession, frameTarget, std::chrono::nanoseconds(frameDuration).count());
 
         double currentTick = getCurrentMillis();
         double delay = currentTick - lastTick;
