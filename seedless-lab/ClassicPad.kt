@@ -43,7 +43,12 @@ internal fun ClassicPad(view: DsGlView, prefs: DsSettings, hidden: Boolean, mapp
             val ww = width*w*factor
             val hh = width*height*factor
             val hit = if (cross || height>.1f) hh else maxOf(hh,minOf(44.dp,width*.13f))
-            val cy = if (menuKey) h-hit/2-3.dp else h*(y+ClassicOptions.shift)
+            val baseY=h*(y+ClassicOptions.shift)
+            val cy = when {
+                menuKey -> h-hit/2-3.dp
+                cross -> minOf(baseY,h-width*.125f-6.dp-hit/2)
+                else -> baseY
+            }
             val down = remember { mutableIntStateOf(0) }
             val blocked = if (cross) mapped.filter { it in 0..3 }.fold(0){ m,k -> m or (1 shl k) } else 0
             if (blocked==15) return
