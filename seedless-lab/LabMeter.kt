@@ -11,42 +11,20 @@ import java.util.Locale
 
 @androidx.annotation.Keep
 internal class LabMeter(private val host: Activity, private val applySpeed: () -> Unit) : Runnable {
-    private external fun city(enabled:Boolean)
+    private external fun tune(fps:Int)
     private val options=host.getSharedPreferences("lab6",0)
-    private var boosted=options.getBoolean("city",false)
-    private var comparingCity=false
-    private fun restore(){
-        if(comparingCity) city(boosted)
-        comparingCity=false
-    }
     private fun optionsDialog(){
         if(running) { notice("Termine ou cancele o teste primeiro.");return }
-        val items=arrayOf("Comparar A5 e Cidade · 64 s",if(boosted)"Voltar ao turbo A5" else "Ativar Cidade em Máx.","Tamanho dos botões","Altura dos controles","Opacidade dos controles","Restaurar controles")
-        android.app.AlertDialog.Builder(host).setTitle(if(boosted)"A6 · Cidade" else "A6 · Padrão A5").setItems(items){_,i->
-            when(i){
-                0 -> if(!SettingsRepo.fastForward || SettingsRepo.current.ffwdSpeed!=5 || !classicReady)
-                    notice("Use Máx. em retrato com controles visíveis.")
-                else {
-                    stop()
-                    comparingCity=true
-                    city(false)
-                    comparison=LabComparison()
-                    begin()
-                }
-                1 -> {
-                    boosted=!boosted
-                    options.edit().putBoolean("city",boosted).apply()
-                    city(boosted)
-                    refresh()
-                    notice(if(boosted)"Cidade em Máx. · menos quadros desenhados" else "Turbo padrão A5")
-                }
+        val items=arrayOf("Tamanho dos botões","Altura dos controles","Opacidade dos controles","Restaurar controles")
+        android.app.AlertDialog.Builder(host).setTitle("Controles").setItems(items){_,i->
+            when(i+2){
                 5 -> {
                     options.edit().remove("size").remove("height").remove("alpha").apply()
                     ClassicOptions.reload(host)
                 }
                 else -> {
-                    val key=listOf("size","height","alpha")[i-2]
-                    val labels=when(i){
+                    val key=listOf("size","height","alpha")[i]
+                    val labels=when(i+2){
                         2->arrayOf("Compacto","Original","Grande")
                         3->arrayOf("Mais alto","Original","Mais baixo")
                         else->arrayOf("35%","Do aplicativo","80%")
@@ -113,7 +91,8 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
     private val speed = TextView(host).apply {
         val dp=resources.displayMetrics.density
         gravity=Gravity.CENTER
-        textSize=14f
+        textSize=12f
+        setSingleLine(true)
         setTextColor(0xffffffff.toInt())
         setPadding(0,0,0,0)
         setOnClickListener {
@@ -138,11 +117,39 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
             true
         }
     }
+    private var lastFrames=0L
+    private var lastNanos=0L
+    private val live=object:Runnable{
+        override fun run(){
+            if(!resumed || !allowed || !SettingsRepo.fastForward || MultiplayerSession.active){
+                tune(0)
+                speed.text="▶▶"
+                return
+            }
+            val now=SystemClock.elapsedRealtimeNanos()
+            val count=frames()
+            val dt=(now-lastNanos)/1e9
+            val fps=if(dt in 0.5..2.5 && count>lastFrames)(count-lastFrames)/dt else 0.0
+            lastFrames=count
+            lastNanos=now
+            tune(if(SettingsRepo.current.ffwdSpeed==5)fps.toInt() else 0)
+            val label=if(fps>0) String.format(Locale.ROOT,"%.1f×",fps/59.8261) else "▶▶…"
+            if(label!=speed.text.toString())speed.text=label
+            speed.postDelayed(this,1000)
+        }
+    }
+    private fun limitLabel():String =
+        listOf("0,5×","1,5×","2×","3×","4×","Máx.","5×","6×","8×","10×","12×","16×","20×")
+            .getOrNull(SettingsRepo.current.ffwdSpeed) ?: "Turbo"
     private fun refresh() {
         val active=SettingsRepo.fastForward
-        val cap=listOf("0,5×","1,5×","2×","3×","4×","Máx.","5×","6×","8×","10×","12×","16×","20×")
-            .getOrNull(SettingsRepo.current.ffwdSpeed) ?: "Turbo"
-        speed.text=if(active && boosted && SettingsRepo.current.ffwdSpeed==5) "Cid." else if(active) cap else "▶▶"
+        speed.text=if(active) "▶▶…" else "▶▶"
+        speed.removeCallbacks(live)
+        if(active){
+            lastFrames=runCatching { tune(0); frames() }.getOrDefault(0L)
+            lastNanos=SystemClock.elapsedRealtimeNanos()
+            speed.postDelayed(live,1000)
+        } else runCatching { tune(0) }
         speed.contentDescription=if(active) "Desligar avanço rápido" else "Acelerar"
         speed.setBackgroundColor(if(active) 0xff00694f.toInt() else 0xff154f9c.toInt())
     }
@@ -184,7 +191,6 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
     fun detach(){ resumed=false; remove() }
     private fun display(){
         if(!allowed || !resumed || MultiplayerSession.active) return
-        runCatching { city(boosted) }
         refresh()
         if(bar.parent!=null) return
         val root=host.window.decorView as FrameLayout
@@ -193,6 +199,8 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         })
     }
     private fun remove(){
+        speed.removeCallbacks(live)
+        runCatching { tune(0) }
         if(running) stop()
         (bar.parent as? ViewGroup)?.removeView(bar)
     }
@@ -200,7 +208,6 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         android.widget.Toast.makeText(host,msg,android.widget.Toast.LENGTH_LONG).show()
     }
     private fun stop() {
-        restore()
         comparison=null
         padHidden.value=false
         ui.removeCallbacks(this)
@@ -248,7 +255,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
             test.sample(n-previous,dt)
             previous=n
             previousTime=now
-            if(comparingCity) city(test.hidden) else padHidden.value=test.hidden
+            padHidden.value=test.hidden
             if(!test.done){
                 val label="${test.block+1}/4"
                 if(ui.text.toString()!=label) ui.text=label
@@ -257,13 +264,9 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
             }
             comparison=null
             running=false
-            result=String.format(Locale.ROOT,"Seedless Lab A6 · FF Máx. · controles visíveis %.3f× · ocultos %.3f× · blocos V/O/O/V %.3f / %.3f / %.3f / %.3f× · térmico %s→%s · resolução %d×",
+            result=String.format(Locale.ROOT,"Seedless Lab A6.1 · FF Máx. · controles visíveis %.3f× · ocultos %.3f× · blocos V/O/O/V %.3f / %.3f / %.3f / %.3f× · térmico %s→%s · resolução %d×",
                 test.mean(false),test.mean(true),test.speed(0),test.speed(1),test.speed(2),test.speed(3),initialHeat,heat(),SettingsRepo.scaleRequested())
-            if(comparingCity){
-                result=result.replace("controles visíveis","A5").replace("ocultos","Cidade").replace("V/O/O/V","A5/C/C/A5")
-                ui.text="A5/C"
-                restore()
-            } else ui.text="V/O"
+            ui.text="V/O"
             notice(result)
             return
         }
@@ -280,10 +283,10 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         }
         running=false
         val fps=(n-base)/elapsed
-        result=String.format(Locale.ROOT,"Seedless Lab A6 · %.2f s · %d quadros · %.2f FPS emulados · média %.3f× · mínima por intervalo %.3f× · ≥6× em %d/%d intervalos",
+        result=String.format(Locale.ROOT,"Seedless Lab A6.1 · %.2f s · %d quadros · %.2f FPS emulados · média %.3f× · mínima por intervalo %.3f× · ≥6× em %d/%d intervalos",
             elapsed,n-base,fps,fps/59.8261,low,six,samples)
         val cfg=SettingsRepo.current
-        val cap=if(SettingsRepo.fastForward && boosted && SettingsRepo.current.ffwdSpeed==5) "Máx. Cidade" else if(SettingsRepo.fastForward) speed.text.toString() else "desligado"
+        val cap=if(SettingsRepo.fastForward) limitLabel() else "desligado"
         result+=" · FF $cap · térmico Android $initialHeat→${heat()} · skip configurado ${cfg.frameskipType}/${cfg.frameskipValue} · resolução ${SettingsRepo.scaleRequested()}× · 3D paralelo ${cfg.threaded3D}"
         ui.text=String.format(Locale.ROOT,"%.1f×",fps/59.8261)
     }
