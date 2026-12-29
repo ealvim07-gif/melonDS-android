@@ -45,12 +45,12 @@ jobs:
       - name: Check package, signature, native libraries and meter
         run: |
           set -eu
-          apk=dist/Seedless-Lab-A3-arm64.apk
+          apk=dist/Seedless-Lab-A4-arm64.apk
           cp upstream/app/build/outputs/apk/release/*.apk "$apk"
           bt="$ANDROID_HOME/build-tools/36.0.0"
           "$bt/apksigner" verify --print-certs "$apk"
           "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/app"
-          grep -F "package: name='me.magnum.seedlesslab.a3'" "$RUNNER_TEMP/app"
+          grep -F "package: name='me.magnum.seedlesslab.a4'" "$RUNNER_TEMP/app"
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/app"
           for lib in recon recon_fn; do
             unzip -p "$apk" lib/arm64-v8a/lib$lib.so > "$RUNNER_TEMP/$lib.so"
@@ -60,7 +60,7 @@ jobs:
           grep -F Java_com_seedlessds_app_emu_LabMeter_frames "$RUNNER_TEMP/symbols"
           cp seedless-lab/README.md dist/
           cd dist
-          sha256sum *.apk > SHA356SUMS
+          sha256sum *.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: seedless-arm64
@@ -79,8 +79,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
-          git init -b "seedless-a3-$GITHUB_RUN_ID"
-          git add Seedless-Lab-A3-arm64.apk SHA356SUMS revisions.txt README.md
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Seedless Lab A3 test APK'
+          git init -b "seedless-a4-$GITHUB_RUN_ID"
+          git add Seedless-Lab-A4-arm64.apk SHA256SUMS revisions.txt README.md
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Seedless Lab A4 test APK'
           gh auth setup-git
-          git push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/seedless-a3-$GITHUB_RUN_ID"
+          git push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/seedless-a4-$GITHUB_RUN_ID"

@@ -133,7 +133,13 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         running=false
         ui.text="30 s"
     }
+    private var initialHeat = "?"
+    private fun heat():String {
+        if(android.os.Build.VERSION.SDK_INT<29) return "?"
+        return runCatching { host.getSystemService(android.os.PowerManager::class.java)?.currentThermalStatus?.toString() ?: "?" }.getOrDefault("?")
+    }
     private fun begin() {
+        initialHeat=heat()
         val n = runCatching { frames() }.getOrNull()
         if (n == null) { ui.text="Contador indisponível"; return }
         start=SystemClock.elapsedRealtimeNanos()
@@ -171,8 +177,11 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         }
         running=false
         val fps=(n-base)/elapsed
-        result=String.format(Locale.ROOT,"Seedless Lab A3 · %.2f s · %d quadros · %.2f FPS emulados · média %.3f× · mínima por intervalo %.3f× · ≥6× em %d/%d intervalos",
+        result=String.format(Locale.ROOT,"Seedless Lab A4 · %.2f s · %d quadros · %.2f FPS emulados · média %.3f× · mínima por intervalo %.3f× · ≥6× em %d/%d intervalos",
             elapsed,n-base,fps,fps/59.8261,low,six,samples)
+        val cfg=SettingsRepo.current
+        val cap=if(SettingsRepo.fastForward) speed.text.toString() else "desligado"
+        result+=" · FF $cap · térmico Android $initialHeat→${heat()} · skip ${cfg.frameskipType}/${cfg.frameskipValue} · 3D paralelo ${cfg.threaded3D}"
         ui.text=String.format(Locale.ROOT,"%.1f×",fps/59.8261)
     }
 }
