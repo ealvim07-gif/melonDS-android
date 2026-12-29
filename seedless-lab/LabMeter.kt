@@ -38,6 +38,22 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
             }
         }.show()
     }
+    var bridgeReady=false
+    private external fun networkBusy():Boolean
+    private val handler=android.os.Handler(android.os.Looper.getMainLooper())
+    private val radioMonitor=object:Runnable {
+        override fun run(){
+            if(!resumed || !bridgeReady) return
+            val busy=networkBusy()
+            if(busy!=SettingsRepo.labOnline){
+                SettingsRepo.labOnline=busy
+                if(running) stop()
+                applySpeed()
+                if(allowed) refresh()
+            }
+            handler.postDelayed(this,200)
+        }
+    }
     external fun setWfc(on:Boolean)
     external fun frames(): Long
     val padHidden=androidx.compose.runtime.mutableStateOf(false)
@@ -145,14 +161,15 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
     private fun refresh() {
         val active=SettingsRepo.fastForward && !SettingsRepo.labOnline
         speed.isEnabled=!SettingsRepo.labOnline
-        speed.text=if(SettingsRepo.labOnline) "WFC" else if(active) "▶▶…" else "▶▶"
+        speed.setSingleLine(!SettingsRepo.labOnline)
+        speed.text=if(SettingsRepo.labOnline) "▶▶\nWFC" else if(active) "▶▶…" else "▶▶"
         speed.removeCallbacks(live)
         if(active){
             lastFrames=runCatching { tune(0); frames() }.getOrDefault(0L)
             lastNanos=SystemClock.elapsedRealtimeNanos()
             speed.postDelayed(live,1000)
         } else runCatching { tune(0) }
-        speed.contentDescription=if(active) "Desligar avanço rápido" else "Acelerar"
+        speed.contentDescription=if(SettingsRepo.labOnline) "Turbo pausado durante a comunicação WFC" else if(active) "Desligar avanço rápido" else "Acelerar"
         speed.setBackgroundColor(if(active) 0xff00694f.toInt() else 0xff154f9c.toInt())
     }
     private val side=(48*host.resources.displayMetrics.density).toInt()
@@ -189,8 +206,14 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         allowed=false
         remove()
     }
-    fun attach(){ resumed=true; ClassicOptions.reload(host); display() }
-    fun detach(){ resumed=false; remove() }
+    fun attach(){
+        resumed=true
+        ClassicOptions.reload(host)
+        handler.removeCallbacks(radioMonitor)
+        if(bridgeReady) handler.post(radioMonitor)
+        display()
+    }
+    fun detach(){ resumed=false; handler.removeCallbacks(radioMonitor); remove() }
     private fun display(){
         if(!allowed || !resumed || MultiplayerSession.active) return
         refresh()
@@ -266,7 +289,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
             }
             comparison=null
             running=false
-            result=String.format(Locale.ROOT,"Seedless Lab A8 · FF Máx. · controles visíveis %.3f× · ocultos %.3f× · blocos V/O/O/V %.3f / %.3f / %.3f / %.3f× · térmico %s→%s · resolução %d×",
+            result=String.format(Locale.ROOT,"Seedless Lab A8.1 · FF Máx. · controles visíveis %.3f× · ocultos %.3f× · blocos V/O/O/V %.3f / %.3f / %.3f / %.3f× · térmico %s→%s · resolução %d×",
                 test.mean(false),test.mean(true),test.speed(0),test.speed(1),test.speed(2),test.speed(3),initialHeat,heat(),SettingsRepo.scaleRequested())
             ui.text="V/O"
             notice(result)
@@ -285,7 +308,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         }
         running=false
         val fps=(n-base)/elapsed
-        result=String.format(Locale.ROOT,"Seedless Lab A8 · %.2f s · %d quadros · %.2f FPS emulados · média %.3f× · mínima por intervalo %.3f× · ≥6× em %d/%d intervalos",
+        result=String.format(Locale.ROOT,"Seedless Lab A8.1 · %.2f s · %d quadros · %.2f FPS emulados · média %.3f× · mínima por intervalo %.3f× · ≥6× em %d/%d intervalos",
             elapsed,n-base,fps,fps/59.8261,low,six,samples)
         val cfg=SettingsRepo.current
         val cap=if(SettingsRepo.fastForward) limitLabel() else "desligado"

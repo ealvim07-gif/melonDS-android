@@ -40,3 +40,20 @@ edit(wc,'    if (!seedless_mp_enabled()) return 0;', '''    int mp = seedless_mp
 edit(wc,'    seedless_mp_bind(&callbacks);','    if (mp) seedless_mp_bind(&callbacks);')
 edit(wc,'    const seedless_wm_host host = {','    if(mp) {\n    const seedless_wm_host host = {')
 edit(wc,'    seedless_mp_bind_wm(machine);','    seedless_mp_bind_wm(machine);\n    }')
+
+edit(ap,"    data += 12;", "    static_cast<reborn::Link*>(UserData)->activity();\n    data += 12;")
+edit(wifi,'namespace { reborn::Link localLink; }','''namespace { reborn::Link localLink; }
+extern "C" int lab_radio_busy(void){return localLink.busy();}
+''')
+edit(wc,"static int lab_wfc;",'''static int lab_wfc;
+extern int lab_radio_busy(void);
+int lab_wfc_busy(void){
+    return __atomic_load_n(&lab_wfc,__ATOMIC_ACQUIRE) && lab_radio_busy();
+}
+#ifdef __ANDROID__
+#include <jni.h>
+JNIEXPORT jboolean JNICALL Java_com_seedlessds_app_emu_LabMeter_networkBusy(JNIEnv* env,jobject obj){
+    (void)env;(void)obj;
+    return lab_wfc_busy() ? JNI_TRUE : JNI_FALSE;
+}
+#endif''')

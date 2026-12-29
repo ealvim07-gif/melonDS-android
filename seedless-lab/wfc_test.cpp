@@ -22,12 +22,16 @@ int main(){
     Wifi wifi(callbacks);
     WifiAP ap(&wifi,&link);
     ap.Reset();
+    assert(!link.busy());
     B buf[2048]{},tx[2048]{};
     tx[9]=6;tx[12]=0x40;
     memcpy(tx+28,WifiAP::APMac,6);
     for(int i=0;i<256;i++)ap.MSTimer();
     assert(ap.RecvPacket(buf)>0 && buf[12]==0x80);
+    assert(!link.busy());
     assert(ap.SendPacket(tx,44)>0);
+    assert(link.busy());
+    assert(!link.busy(now()+2600));
     int got=ap.RecvPacket(buf);
     const char name[]="Reborn";
     assert(got>20 && buf[12]==0x50 && std::search(buf,buf+got,name,name+6)!=buf+got);
@@ -68,7 +72,7 @@ int main(){
         assert(recv(client,buf,4,0)==4 && !memcmp(buf,"test",4));
         assert(send(client,"reply",5,0)==5);
         assert(waitFrame()==59 && !memcmp(buf+54,"reply",5));
-        link.reset();close(client);close(fd);
+        link.reset();assert(!link.busy());close(client);close(fd);
     }
     puts("Local TCP transport 80/443/29900 OK");
 }

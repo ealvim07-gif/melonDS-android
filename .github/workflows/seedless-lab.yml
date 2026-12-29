@@ -57,12 +57,12 @@ jobs:
       - name: Check package, signature, native libraries and meter
         run: |
           set -eu
-          apk=dist/Seedless-Lab-A8-arm64.apk
+          apk=dist/Seedless-Lab-A8.1-arm64.apk
           cp upstream/app/build/outputs/apk/release/*.apk "$apk"
           bt="$ANDROID_HOME/build-tools/36.0.0"
           "$bt/apksigner" verify --print-certs "$apk"
           "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/app"
-          grep -F "package: name='me.magnum.seedlesslab.a8'" "$RUNNER_TEMP/app"
+          grep -F "package: name='me.magnum.seedlesslab.a81'" "$RUNNER_TEMP/app"
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/app"
           for lib in recon recon_fn; do
             unzip -p "$apk" lib/arm64-v8a/lib$lib.so > "$RUNNER_TEMP/$lib.so"
@@ -72,6 +72,7 @@ jobs:
           grep -F Java_com_seedlessds_app_emu_LabMeter_frames "$RUNNER_TEMP/symbols"
           grep -F Java_com_seedlessds_app_emu_LabMeter_tune "$RUNNER_TEMP/symbols"
           grep -F Java_com_seedlessds_app_emu_LabMeter_setWfc "$RUNNER_TEMP/symbols"
+          grep -F Java_com_seedlessds_app_emu_LabMeter_networkBusy "$RUNNER_TEMP/symbols"
           cp seedless-lab/README.md dist/
           cd dist
           sha256sum *.apk > SHA256SUMS
@@ -93,8 +94,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
-          git init -b "seedless-a8-$GITHUB_RUN_ID"
-          git add Seedless-Lab-A8-arm64.apk SHA256SUMS revisions.txt README.md
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Seedless Lab A8 test APK'
+          git init -b "seedless-a81-$GITHUB_RUN_ID"
+          git add Seedless-Lab-A8.1-arm64.apk SHA256SUMS revisions.txt README.md
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Seedless Lab A8.1 test APK'
           gh auth setup-git
-          git push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/seedless-a8-$GITHUB_RUN_ID"
+          git push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/seedless-a81-$GITHUB_RUN_ID"

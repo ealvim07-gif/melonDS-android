@@ -9,9 +9,9 @@ def edit(name, before, after):
         raise ValueError(f'Unexpected source: {name} {before}')
     f.write_text(s.replace(before,after))
 gradle="app/build.gradle.kts"
-edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a8"')
+edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a81"')
 edit(gradle, 'signingConfig = signingConfigs.getByName(if (qaSigning) "shared" else "release")','signingConfig = signingConfigs.getByName("debug")')
-edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A8"')
+edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A8.1"')
 emu=Path("app/src/main/java/com/seedlessds/app/emu")
 shutil.copy(here/"LabMeter.kt",emu)
 activity=emu/"EmulatorActivity.kt"
@@ -102,9 +102,16 @@ edit(activity,"        glView = DsGlView(this, SettingsRepo.current.lowLatency &
             withContext(Dispatchers.IO) { LabNetwork.available() }
         if (isFinishing || isDestroyed) return
         labMeter.setWfc(serverReady)
-        SettingsRepo.labOnline=serverReady
-        if (serverReady) SettingsRepo.fastForward=false
-        glView = DsGlView(this, SettingsRepo.current.lowLatency && !MultiplayerSession.active)''')
+        SettingsRepo.labOnline=false
+        labMeter.bridgeReady=serverReady
+        glView = DsGlView(this, SettingsRepo.current.lowLatency && !MultiplayerSession.active)
+        if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && !MultiplayerSession.active) {
+            labMeter.attach()
+        }''')
 edit(settings,"object SettingsRepo {","object SettingsRepo {\n    @Volatile var labOnline=false")
 edit(settings,"if (SettingsRepo.fastForward && !MultiplayerSession.active)","if (SettingsRepo.fastForward && !SettingsRepo.labOnline && !MultiplayerSession.active)")
 exec((here/"wireless.py").read_text())
+
+edit(pacer,"static uint64_t raster_budget;", "extern int lab_wfc_busy(void);\nstatic uint64_t raster_budget;")
+edit(pacer,"    uint32_t speed = nds->config.fast_forward_speed;", "    uint32_t speed = nds->config.fast_forward_speed;\n    if (nds->config.fast_forward && lab_wfc_busy()) return DEFAULT_STEP;")
+edit(pacer,"step == 1 && wifi_core_active()", "step == 1 && (wifi_core_client_pacing() || lab_wfc_busy())")

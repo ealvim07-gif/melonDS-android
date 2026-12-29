@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <array>
+#include <atomic>
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
@@ -37,6 +38,7 @@ struct Flow{
     void reset(){if(fd>=0)::close(fd);*this=Flow{};}
 };
 class Link{
+    std::atomic<uint64_t> lastTraffic{0};
     static constexpr uint32_t host=0x0A400001, guest=0x0A400002;
     const B hw[6]={2,0,0,0x64,0,1};
     B mac[6]={};
@@ -165,14 +167,20 @@ class Link{
         }
     }
 public:
+    void activity(){lastTraffic.store(now(),std::memory_order_relaxed);}
+    bool busy(uint64_t at=now()) const{
+        const auto stamp=lastTraffic.load(std::memory_order_relaxed);
+        return stamp && (at<=stamp || at-stamp<2500);
+    }
     ~Link(){reset();}
     void reset(){
         for(auto&f:flows)f.reset();
         if(dns>=0)::close(dns);
-        dns=-1;q.clear();
+        dns=-1;q.clear();lastTraffic.store(0,std::memory_order_relaxed);
     }
     void input(const B*b,int n){
         if(n<14||n>1514)return;
+        activity();
         memcpy(mac,b+6,6);
         if(r16(b+12)==0x806&&n>=42&&r16(b+20)==1&&r32(b+38)==host){
             Bytes out(b,b+42);B*p=out.data();memcpy(p,mac,6);memcpy(p+6,hw,6);
@@ -199,6 +207,7 @@ public:
     int receive(B*out){
         if(q.empty())pump();
         if(q.empty())return 0;
+        activity();
         int n=q.front().size();memcpy(out,q.front().data(),n);q.pop_front();return n;
     }
 };
