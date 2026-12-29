@@ -23,12 +23,13 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
     private var result = ""
     private val ui = TextView(host).apply {
         val dp = resources.displayMetrics.density
-        text = "Medir 30 s"
-        textSize = 13f
+        text = "30 s"
+        contentDescription="Medir 30 segundos. Toque no resultado para compartilhar"
+        textSize = 12f
         setTextColor(0xffffffff.toInt())
         setBackgroundColor(0xd91b3547.toInt())
         gravity = Gravity.CENTER
-        setPadding((10*dp).toInt(),0,(10*dp).toInt(),0)
+        setPadding(0,0,0,0)
         setOnClickListener {
             when {
                 running -> stop()
@@ -47,7 +48,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         gravity=Gravity.CENTER
         textSize=14f
         setTextColor(0xffffffff.toInt())
-        setPadding((12*dp).toInt(),0,(12*dp).toInt(),0)
+        setPadding(0,0,0,0)
         setOnClickListener {
             if (!MultiplayerSession.active) {
                 SettingsRepo.fastForward = !SettingsRepo.fastForward
@@ -58,10 +59,10 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         }
         setOnLongClickListener {
             android.app.AlertDialog.Builder(host).setTitle("Limite do avanço rápido")
-                .setItems(arrayOf("2×","4×","6×","8×","Ilimitado")) { _,idx ->
+                .setItems(arrayOf("2×","4×","6×","8×","12×","16×","Ilimitado")) { _,idx ->
                     if (!MultiplayerSession.active) {
                         if (running) stop()
-                        SettingsRepo.runtimeUpdate(SettingsRepo.current.copy(ffwdSpeed=intArrayOf(2,4,7,8,5)[idx]))
+                        SettingsRepo.runtimeUpdate(SettingsRepo.current.copy(ffwdSpeed=intArrayOf(2,4,7,8,10,11,5)[idx]))
                         SettingsRepo.fastForward=true
                         applySpeed()
                         refresh()
@@ -74,30 +75,63 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         val active=SettingsRepo.fastForward
         val cap=listOf("0,5×","1,5×","2×","3×","4×","Máx.","5×","6×","8×","10×","12×","16×","20×")
             .getOrNull(SettingsRepo.current.ffwdSpeed) ?: "Turbo"
-        speed.text=if(active) "▶▶ $cap · Parar" else "▶▶ Acelerar"
+        speed.text=if(active) cap else "▶▶"
+        speed.contentDescription=if(active) "Desligar avanço rápido" else "Acelerar"
         speed.setBackgroundColor(if(active) 0xff00694f.toInt() else 0xff154f9c.toInt())
     }
-    private val bar = android.widget.LinearLayout(host).apply {
-        addView(speed,android.widget.LinearLayout.LayoutParams(-2,-1))
-        addView(ui,android.widget.LinearLayout.LayoutParams(-2,-1))
+    private val side=(48*host.resources.displayMetrics.density).toInt()
+    private fun tool(icon:String,label:String) = TextView(host).apply {
+        text=icon
+        contentDescription=label
+        gravity=Gravity.CENTER
+        textSize=23f
+        setTextColor(0xffffffff.toInt())
+        setBackgroundColor(0xe01b3547.toInt())
     }
-    fun attach() {
+    private val menu=tool("☰","Menu circular")
+    private val gear=tool("⚙","Configurações")
+    private val bar=android.widget.LinearLayout(host).apply {
+        for (v in listOf(menu,speed,gear,ui)) addView(v,android.widget.LinearLayout.LayoutParams(side,side))
+        clipToOutline=true
+        outlineProvider=object:android.view.ViewOutlineProvider(){
+            override fun getOutline(v:android.view.View, o:android.graphics.Outline) {
+                o.setRoundRect(0,0,v.width,v.height,side*0.45f)
+            }
+        }
+    }
+    private var allowed=false
+    private var resumed=false
+    fun toggleSpeed(){ speed.performClick() }
+    fun showTools(open:()->Unit,settings:()->Unit) {
+        menu.setOnClickListener { open() }
+        gear.setOnClickListener { settings() }
+        allowed=true
+        display()
+    }
+    fun hideTools(){
+        allowed=false
+        remove()
+    }
+    fun attach(){ resumed=true; display() }
+    fun detach(){ resumed=false; remove() }
+    private fun display(){
+        if(!allowed || !resumed || MultiplayerSession.active) return
         refresh()
-        if (bar.parent != null) return
-        val dp = ui.resources.displayMetrics.density
-        val root = host.window.decorView as FrameLayout
-        root.addView(bar,FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-            (48*dp).toInt(),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin=(28*dp).toInt() })
+        if(bar.parent!=null) return
+        val root=host.window.decorView as FrameLayout
+        root.addView(bar,FrameLayout.LayoutParams(-2,side,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin=(12*host.resources.displayMetrics.density).toInt()
+        })
     }
-    fun detach() {
-        if (running) stop()
+    private fun remove(){
+        if(running) stop()
         (bar.parent as? ViewGroup)?.removeView(bar)
     }
     private fun stop() {
         ui.removeCallbacks(this)
         result=""
         running=false
-        ui.text="Medir 30 s"
+        ui.text="30 s"
     }
     private fun begin() {
         val n = runCatching { frames() }.getOrNull()
@@ -110,7 +144,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         six=0
         low=Double.POSITIVE_INFINITY
         running=true
-        ui.text="30 s · cancelar"
+        ui.text="30 s"
         ui.postDelayed(this,1000)
     }
     override fun run() {
@@ -121,7 +155,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         val dt=(now-previousTime)/1e9
         if (dt<=0 || dt>2.5 || n<=previous) {
             stop()
-            ui.text="Interrompido · repetir"
+            ui.text="Repetir"
             return
         }
         val x=(n-previous)/dt/59.8261
@@ -131,14 +165,14 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         previousTime=now
         previous=n
         if (elapsed<30.0) {
-            ui.text=String.format(Locale.ROOT,"%.2f× · %d s",x,kotlin.math.ceil(30-elapsed).toInt())
+            ui.text=String.format(Locale.ROOT,"%d s",kotlin.math.ceil(30-elapsed).toInt())
             ui.postDelayed(this,1000)
             return
         }
         running=false
         val fps=(n-base)/elapsed
-        result=String.format(Locale.ROOT,"Seedless Lab A2 · %.2f s · %d quadros · %.2f FPS emulados · média %.3f× · mínima por intervalo %.3f× · ≥6× em %d/%d intervalos",
+        result=String.format(Locale.ROOT,"Seedless Lab A3 · %.2f s · %d quadros · %.2f FPS emulados · média %.3f× · mínima por intervalo %.3f× · ≥6× em %d/%d intervalos",
             elapsed,n-base,fps,fps/59.8261,low,six,samples)
-        ui.text=String.format(Locale.ROOT,"%.2f× · compartilhar",fps/59.8261)
+        ui.text=String.format(Locale.ROOT,"%.1f×",fps/59.8261)
     }
 }

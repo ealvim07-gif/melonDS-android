@@ -9,9 +9,9 @@ def edit(name, before, after):
         raise ValueError(f'Unexpected source: {name} {before}')
     f.write_text(s.replace(before,after))
 gradle="app/build.gradle.kts"
-edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a2"')
+edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a3"')
 edit(gradle, 'signingConfig = signingConfigs.getByName(if (qaSigning) "shared" else "release")','signingConfig = signingConfigs.getByName("debug")')
-edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A2"')
+edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A3"')
 emu=Path("app/src/main/java/com/seedlessds/app/emu")
 shutil.copy(here/"LabMeter.kt",emu)
 activity=emu/"EmulatorActivity.kt"
@@ -38,3 +38,19 @@ tests.mkdir(parents=True,exist_ok=True)
 shutil.copy(here/"LabCopyTest.kt",tests)
 with open(gradle,"a") as g:
     g.write('\ndependencies { testImplementation("junit:junit:4.13.2") }\n')
+
+screen=emu/"EmulatorScreen.kt"
+shutil.copy(here/"LabWheel.kt",emu)
+edit(screen,"internal fun EmulatorScreen(","internal fun EmulatorScreen(\n    toolsLab: LabMeter? = null,")
+edit(activity,"                EmulatorScreen(","                EmulatorScreen(\n                    toolsLab = labMeter,")
+edit(screen,"enum class Overlay { NONE, MENU,","enum class Overlay { NONE, WHEEL, MENU,")
+marker="    BackHandler(enabled = overlay == Overlay.MENU)"
+edit(screen,marker,(here/"wheel.inc").read_text()+"\n"+marker)
+marker="            Overlay.MENU -> GameMenu("
+edit(screen,marker,(here/"actions.inc").read_text()+"\n"+marker)
+edit(settings,"val menuButtonPos: Int = 0,","val menuButtonPos: Int = 3,")
+edit(settings,"val controllerAlpha: Float = 0.45f,","val controllerAlpha: Float = 0.58f,")
+for key in ("lbtn","rbtn"):
+    edit(screen,'.ctrl("'+key+'").padding(12.dp).size(64.dp, 44.dp)', '.ctrl("'+key+'").padding(6.dp).size(70.dp, 48.dp)')
+for key in ("select","start"):
+    edit(screen,'.size(96.dp, 34.dp).partBounds("'+key+'")','.size(96.dp, 42.dp).partBounds("'+key+'")')
