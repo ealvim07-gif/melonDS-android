@@ -1,7 +1,7 @@
 name: Seedless Lab ARM64
 on:
   push:
-    branches: [experimental/seedless-a6]
+    branches: [experimental/seedless-a7]
     paths: ['seedless-lab/**', '.github/workflows/seedless-lab.yml']
 permissions:
   contents: read
@@ -47,12 +47,12 @@ jobs:
       - name: Check package, signature, native libraries and meter
         run: |
           set -eu
-          apk=dist/Seedless-Lab-A6.1-arm64.apk
+          apk=dist/Seedless-Lab-A7-arm64.apk
           cp upstream/app/build/outputs/apk/release/*.apk "$apk"
           bt="$ANDROID_HOME/build-tools/36.0.0"
           "$bt/apksigner" verify --print-certs "$apk"
           "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/app"
-          grep -F "package: name='me.magnum.seedlesslab.a61'" "$RUNNER_TEMP/app"
+          grep -F "package: name='me.magnum.seedlesslab.a7'" "$RUNNER_TEMP/app"
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/app"
           for lib in recon recon_fn; do
             unzip -p "$apk" lib/arm64-v8a/lib$lib.so > "$RUNNER_TEMP/$lib.so"
@@ -82,8 +82,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
-          git init -b "seedless-a61-$GITHUB_RUN_ID"
-          git add Seedless-Lab-A6.1-arm64.apk SHA256SUMS revisions.txt README.md
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Seedless Lab A6.1 test APK'
+          git init -b "seedless-a7-$GITHUB_RUN_ID"
+          git add Seedless-Lab-A7-arm64.apk SHA256SUMS revisions.txt README.md
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Seedless Lab A7 test APK'
           gh auth setup-git
-          git push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/seedless-a61-$GITHUB_RUN_ID"
+          git push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/seedless-a7-$GITHUB_RUN_ID"

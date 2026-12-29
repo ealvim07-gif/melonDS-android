@@ -1,5 +1,12 @@
     private var waitingRom: Uri? = null
     private var importingLab = false
+    private fun labCheck(){
+        lifecycleScope.launch {
+            val found=withContext(Dispatchers.IO){com.seedlessds.app.emu.LabNetwork.available()}
+            if(found && !isFinishing && !isDestroyed)
+                android.widget.Toast.makeText(this@MainActivity,"WFC Reborn detectado • jogo ainda sem login WFC",android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     override fun onSaveInstanceState(outState: Bundle) {
         waitingRom?.let { outState.putString("lab_rom",it.toString()) }
         super.onSaveInstanceState(outState)
@@ -40,13 +47,30 @@
             }
         }
     }
-    private fun labChoice(uri: Uri, name: String, loadSlot: Int) {
-        if (importingLab) return
+    private fun labAuto(uri:Uri,name:String,loadSlot:Int){
+        if(importingLab)return
+        importingLab=true
+        lifecycleScope.launch {
+            try {
+                val message=withContext(Dispatchers.IO){com.seedlessds.app.emu.LabSave.auto(this@MainActivity,uri)}
+                if(message=="?"){
+                    labChoice(uri,name,loadSlot,"Mais de um save encontrado. Escolha qual importar.")
+                    return@launch
+                }
+                if(message!=null)android.widget.Toast.makeText(this@MainActivity,message,android.widget.Toast.LENGTH_SHORT).show()
+                labStart(uri,loadSlot)
+            } catch(e:Exception){
+                if(e is kotlinx.coroutines.CancellationException)throw e
+                labChoice(uri,name,loadSlot,"Não foi possível reconhecer o save. O arquivo original foi mantido.")
+            } finally {importingLab=false}
+        }
+    }
+    internal fun labChoice(uri: Uri, name: String, loadSlot: Int,reason:String="Importe ou exporte o progresso deste jogo.") {
         android.app.AlertDialog.Builder(this)
             .setTitle(name.substringAfterLast('/'))
-            .setMessage("Jogar usa o progresso da A6. Importar copia um .sav para este jogo e guarda uma cópia do save anterior. Escolha a mesma edição do jogo.")
+            .setMessage(reason)
             .setPositiveButton("Jogar") { _,_ -> labStart(uri,loadSlot) }
-            .setNegativeButton("Importar .sav") { _,_ ->
+            .setNegativeButton("Importar .sav ou .dsv") { _,_ ->
                 waitingRom=uri
                 labPicker.launch(arrayOf("*/*"))
             }
