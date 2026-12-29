@@ -68,3 +68,5 @@ edit(screen,marker,'''            val classic = canvasPx.height > canvasPx.width
             } else if (!editingControls && pieces != null && seam == null &&''')
 # The lab toolbar already shows fast-forward state.
 edit(settings,"val showFfwdIndicator: Boolean = true","val showFfwdIndicator: Boolean = false")
+# Native 256x192 instead of the default double-resolution 3D renderer.
+edit(settings,"val hires3D: Boolean = true","val hires3D: Boolean = false")

@@ -181,7 +181,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
             elapsed,n-base,fps,fps/59.8261,low,six,samples)
         val cfg=SettingsRepo.current
         val cap=if(SettingsRepo.fastForward) speed.text.toString() else "desligado"
-        result+=" · FF $cap · térmico Android $initialHeat→${heat()} · skip ${cfg.frameskipType}/${cfg.frameskipValue} · 3D paralelo ${cfg.threaded3D}"
+        result+=" · FF $cap · térmico Android $initialHeat→${heat()} · skip ${cfg.frameskipType}/${cfg.frameskipValue} · resolução ${SettingsRepo.scaleRequested()}× · 3D paralelo ${cfg.threaded3D}"
         ui.text=String.format(Locale.ROOT,"%.1f×",fps/59.8261)
     }
 }

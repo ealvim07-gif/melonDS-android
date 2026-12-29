@@ -6,3 +6,5 @@ Base SapphireRhodonite/SeedlessDS 437c7f8b028893535907c45610e06cc54128f2c4 e sub
 Em jogo solo, a barra superior contém menu circular, aceleração, ajustes e teste de 30 s. Segure a aceleração para escolher o limite. Salvar e Carregar abrem a seleção de estados do Seedless. Sopro simula o microfone por 1,2 s. A troca de telas não troca o jogador. Esta versão não inclui a sessão dupla do melonDS.
 
 A4 usa dados próprios. No modo retrato solo com estilo 0 e posições padrão, o direcional é uma cruz única. O triângulo abre o menu. Para comparar com a A2, use Máx., o mesmo save, cena, vídeo e temperatura inicial semelhante. O indicador duplicado de avanço rápido fica desativado por padrão. O teste registra o estado térmico Android no início e no fim (0 sem restrição indicada, ? indisponível).
+
+No POCO, a instalação nova começa com 3D em resolução nativa (1×). Para comparar a mesma qualidade padrão da A2, reative o 3D em alta resolução (2×) e reabra o jogo. A escala no relatório é a configurada.
