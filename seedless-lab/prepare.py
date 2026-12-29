@@ -9,9 +9,9 @@ def edit(name, before, after):
         raise ValueError(f'Unexpected source: {name} {before}')
     f.write_text(s.replace(before,after))
 gradle="app/build.gradle.kts"
-edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a81"')
+edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a9"')
 edit(gradle, 'signingConfig = signingConfigs.getByName(if (qaSigning) "shared" else "release")','signingConfig = signingConfigs.getByName("debug")')
-edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A8.1"')
+edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A9"')
 emu=Path("app/src/main/java/com/seedlessds/app/emu")
 shutil.copy(here/"LabMeter.kt",emu)
 activity=emu/"EmulatorActivity.kt"
@@ -26,7 +26,7 @@ for file in ("LabCopy.kt","LabSave.kt"):
 main=emu.parent/"MainActivity.kt"
 edit(main,"import android.content.Intent","import android.content.Intent\\nimport androidx.lifecycle.lifecycleScope".replace("\\n","\n"))
 edit(main,"class MainActivity : ComponentActivity() {","class MainActivity : ComponentActivity() {\n"+(here/"main.inc").read_text())
-edit(main,"super.onCreate(savedInstanceState)",'super.onCreate(savedInstanceState)\n        waitingRom=savedInstanceState?.getString("lab_rom")?.let { Uri.parse(it) }')
+edit(main,"super.onCreate(savedInstanceState)",'super.onCreate(savedInstanceState)\n        labPeer=savedInstanceState?.getBoolean("lab_peer") ?: false\n        waitingRom=savedInstanceState?.getString("lab_rom")?.let { Uri.parse(it) }')
 launch='        startActivity(Intent(this, GameActivity::class.java).apply {'
 edit(main,launch,'        labAuto(uri,name,loadSlot)\n    }\n\n    private fun labStart(uri: Uri, loadSlot: Int) {\n'+launch)
 settings=emu/"DsSettings.kt"
@@ -58,7 +58,7 @@ edit(screen,"private fun dpadMask(","internal fun dpadMask(")
 marker="            if (!editingControls && pieces != null && seam == null &&"
 edit(screen,marker,'''            val classic = canvasPx.height > canvasPx.width && canvasPx.width > 0 &&
                 !editingControls && pieces == null && seam == null && pair == null &&
-                !MultiplayerSession.active && settings.padStyle == 0 &&
+                (!MultiplayerSession.active || glView.context is PhantomPrimaryActivity || glView.context is PhantomPeerActivity) && settings.padStyle == 0 &&
                 hiddenSet.values.none { it } && offsets.values.all { it.first == 0f && it.second == 0f } &&
                 scales.values.all { it == 1f }
             val canCompare = classic && !hideAll && !hideControls && settings.controllerAlpha>0f
@@ -115,3 +115,5 @@ exec((here/"wireless.py").read_text())
 edit(pacer,"static uint64_t raster_budget;", "extern int lab_wfc_busy(void);\nstatic uint64_t raster_budget;")
 edit(pacer,"    uint32_t speed = nds->config.fast_forward_speed;", "    uint32_t speed = nds->config.fast_forward_speed;\n    if (nds->config.fast_forward && lab_wfc_busy()) return DEFAULT_STEP;")
 edit(pacer,"step == 1 && wifi_core_active()", "step == 1 && (wifi_core_client_pacing() || lab_wfc_busy())")
+
+exec((here/"dual.py").read_text())

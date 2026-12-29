@@ -1,7 +1,9 @@
     private var waitingRom: Uri? = null
+    private var labPeer=false
     private var importingLab = false
     override fun onSaveInstanceState(outState: Bundle) {
         waitingRom?.let { outState.putString("lab_rom",it.toString()) }
+        outState.putBoolean("lab_peer",labPeer)
         super.onSaveInstanceState(outState)
     }
     private val labPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { sav ->
@@ -12,10 +14,10 @@
             lifecycleScope.launch {
                 try {
                     val old = withContext(Dispatchers.IO) {
-                        com.seedlessds.app.emu.LabSave.importCopy(this@MainActivity,game,sav)
+                        com.seedlessds.app.emu.LabSave.importCopy(this@MainActivity,game,sav,peer=labPeer)
                     }
                     android.widget.Toast.makeText(this@MainActivity,if (old) "Save importado. Cópia anterior preservada." else "Save importado.",android.widget.Toast.LENGTH_SHORT).show()
-                    labStart(game,-1)
+                    if(!labPeer) labStart(game,-1)
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     android.widget.Toast.makeText(this@MainActivity,e.message ?: "Falha ao importar o save.",android.widget.Toast.LENGTH_LONG).show()
@@ -31,7 +33,7 @@
             importingLab=true
             lifecycleScope.launch {
                 try {
-                    withContext(Dispatchers.IO){com.seedlessds.app.emu.LabSave.export(this@MainActivity,game,target)}
+                    withContext(Dispatchers.IO){com.seedlessds.app.emu.LabSave.export(this@MainActivity,game,target,labPeer)}
                     android.widget.Toast.makeText(this@MainActivity,"Save exportado.",android.widget.Toast.LENGTH_SHORT).show()
                 } catch(e:Exception){
                     if(e is kotlinx.coroutines.CancellationException) throw e
@@ -63,12 +65,20 @@
             .setMessage(reason)
             .setPositiveButton("Jogar") { _,_ -> labStart(uri,loadSlot) }
             .setNegativeButton("Importar .sav ou .dsv") { _,_ ->
-                waitingRom=uri
-                labPicker.launch(arrayOf("*/*"))
+                labSlot(uri,name,false)
             }
             .setNeutralButton("Exportar .sav"){_,_->
-                waitingRom=uri
-                exportPicker.launch(name.substringAfterLast('/').substringBeforeLast('.')+".sav")
+                labSlot(uri,name,true)
             }.show()
     }
 
+
+    private fun labSlot(uri:Uri,name:String,export:Boolean){
+        android.app.AlertDialog.Builder(this).setTitle("Qual jogador?")
+            .setItems(arrayOf("P1 · Solo e dupla","P2 · Dupla")) { _, index ->
+                labPeer=index==1
+                waitingRom=uri
+                if(export) exportPicker.launch(name.substringAfterLast('/').substringBeforeLast('.')+(if(labPeer) ".p2.sav" else ".sav"))
+                else labPicker.launch(arrayOf("*/*"))
+            }.show()
+    }

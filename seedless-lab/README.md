@@ -1,4 +1,8 @@
-# Seedless Lab A8.1
+# Seedless Lab A9
+
+Teste ARM64 independente. Exporte o progresso da A8.1 antes de jogar. Na biblioteca, pressione a ROM e escolha Dois jogadores. Use a mesma ROM para as duas sessões DS. O P1 compartilha o save solo interno. O P2 usa um save próprio por perfil e nome de jogo. Na primeira abertura, coloque NomeDoJogo.p2.sav ou NomeDoJogo.p2.dsv na pasta da ROM ou importe por Jogo e saves. Sem arquivo próprio, o P2 começa com uma cópia do P1. Evite nomes iguais para jogos diferentes. Salve dentro de cada jogo, saia pelo menu e escolha Guardar. Se a sessão for interrompida, reabra Dois jogadores para resolver a sessão pendente antes de importar qualquer arquivo. A dupla usa resolução nativa, sem turbo e sem WFC. Trocas e batalhas precisam de validação em aparelho.
+
+## Solo
 Teste separado da versão A1 e do melonDS, com armazenamento privado por padrão. Adicione uma pasta de jogos. Toque na ROM para procurar um .sav ou .dsv de mesmo nome na pasta autorizada, em saves, save, backup ou battery. O progresso interno tem prioridade. Para importar manualmente ou exportar, abra os detalhes e escolha Jogo e saves. No menu do jogo use Continue. Depois use Jogar. Ao substituir um save interno é preservada uma cópia .bak. Guarde os originais fora do app.
 Em jogo solo toque em Acelerar para ligar ou desligar. Segure para escolher o limite. Máx. indica ilimitado, não a velocidade atingida. Toque em Medir 30 s, jogue e toque no resultado para compartilhar. Segure o resultado para limpar.
 Base SapphireRhodonite/SeedlessDS 437c7f8b028893535907c45610e06cc54128f2c4 e submódulos fixados nessa revisão. SeedlessCoreDS é uma reconstrução do DraStic, com créditos a Exophase e aos autores originais. Teste não oficial. Alterações GPL-3.0-or-later. Consulte LICENSE e LICENSING.md nos projetos e licenças de terceiros. Compilação em .github/workflows/seedless-lab.yml.

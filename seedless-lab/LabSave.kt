@@ -26,11 +26,11 @@ internal object LabSave {
         require(dir.canonicalPath.startsWith(ctx.filesDir.canonicalPath + File.separator))
         return File(dir,"$title.sav")
     }
-    @Synchronized fun auto(ctx:Context,rom:Uri):Boolean {
+    @Synchronized fun auto(ctx:Context,rom:Uri,peer:Boolean=false):Boolean {
         if(SettingsRepo.global.saveLocation!=SaveLocation.APP_STORAGE || !DC.isTreeUri(rom)) return false
-        val save=file(ctx,rom)
+        val save=slot(ctx,rom,peer)
         if(save.exists())return false
-        val title=save.nameWithoutExtension
+        val title=save.nameWithoutExtension + (if(peer) ".p2" else "")
         val id=DC.getDocumentId(rom)
         val root=DC.getTreeDocumentId(rom)
         val parent=if(rom.authority=="com.android.externalstorage.documents" && '/' in id) id.substringBeforeLast('/') else root
@@ -53,11 +53,15 @@ internal object LabSave {
         folders.forEach{scan(it,false)}
         if(found.size>1)return true
         val source=found.singleOrNull()?:return false
-        importCopy(ctx,rom,source,false)
+        importCopy(ctx,rom,source,false,peer)
         return false
     }
-    @Synchronized fun export(ctx:Context,rom:Uri,target:Uri){
-        val save=file(ctx,rom)
+    private fun slot(ctx:Context,rom:Uri,peer:Boolean):File {
+        val main=file(ctx,rom)
+        return if(peer) DualSaves.target(ctx.noBackupFilesDir,Profiles.userSub(ctx),main.name) else main
+    }
+    @Synchronized fun export(ctx:Context,rom:Uri,target:Uri,peer:Boolean=false){
+        val save=slot(ctx,rom,peer)
         require(save.isFile && save.length()>0){"Salve dentro do jogo antes de exportar."}
         require(target.scheme=="content")
         val bytes=save.inputStream().use { input ->
@@ -65,14 +69,14 @@ internal object LabSave {
         }
         check(bytes==save.length())
     }
-    @Synchronized fun importCopy(ctx:Context,rom:Uri,source:Uri,replace:Boolean=true):Boolean {
+    @Synchronized fun importCopy(ctx:Context,rom:Uri,source:Uri,replace:Boolean=true,peer:Boolean=false):Boolean {
         val ext=display(ctx,source).substringAfterLast('.').lowercase()
         require(source.scheme=="content" && ext in setOf("sav","dsv")){"Escolha .sav ou .dsv da mesma edição."}
-        val save=file(ctx,rom)
+        val save=slot(ctx,rom,peer)
         val title=save.nameWithoutExtension
         val input = ctx.contentResolver.openInputStream(source) ?: error("Não foi possível ler o arquivo.")
         val replaced = input.use { LabCopy.install(it,save,ext=="dsv",replace) }
-        SettingsRepo.savePerGame(ctx,title,SettingsRepo.perGame(ctx,title).copy(rawSavFormat=true,autoload=false))
+        if(!peer) SettingsRepo.savePerGame(ctx,title,SettingsRepo.perGame(ctx,title).copy(rawSavFormat=true,autoload=false))
         return replaced
     }
 }
