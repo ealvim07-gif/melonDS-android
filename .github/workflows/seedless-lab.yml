@@ -1,0 +1,86 @@
+name: Seedless Lab ARM64
+on:
+  push:
+    branches: [experimental/seedless-test]
+    paths: ['seedless-lab/**', '.github/workflows/seedless-lab.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: SapphireRhodonite/SeedlessDS
+          ref: 437c7f8b028893535907c45610e06cc54128f2c4
+          submodules: recursive
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: android-actions/setup-android@v4
+      - name: Check counter and prepare isolated app
+        run: |
+          set -eu
+          gcc -Wall -Wextra -Werror -O2 seedless-lab/check.c -o "$RUNNER_TEMP/test"
+          "$RUNNER_TEMP/test"
+          mkdir dist
+          echo "lab=$GITHUB_SHA" > dist/revisions.txt
+          cd upstream
+          git rev-parse HEAD >> ../dist/revisions.txt
+          git submodule status --recursive >> ../dist/revisions.txt
+          python3 ../seedless-lab/prepare.py
+          git diff --stat
+      - name: Build ARM64 from source
+        working-directory: upstream
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" "cmake;3.22.1"
+          bash gradlew :app:assembleRelease --no-daemon --max-workers=3
+      - name: Check package, signature, native libraries and meter
+        run: |
+          set -eu
+          apk=dist/Seedless-Lab-A1-arm64.apk
+          cp upstream/app/build/outputs/apk/release/*.apk "$apk"
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          "$bt/apksigner" verify --print-certs "$apk"
+          "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/app"
+          grep -F "package: name='me.magnum.seedlesslab.a1'" "$RUNNER_TEMP/app"
+          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/app"
+          for lib in recon recon_fn; do
+            unzip -p "$apk" lib/arm64-v8a/lib$lib.so > "$RUNNER_TEMP/$lib.so"
+            readelf -h "$RUNNER_TEMP/$lib.so" | grep AArch64
+          done
+          nm -D "$RUNNER_TEMP/recon_fn.so" > "$RUNNER_TEMP/symbols"
+          grep -F Java_com_seedlessds_app_emu_LabMeter_frames "$RUNNER_TEMP/symbols"
+          cp seedless-lab/README.md dist/
+          cd dist
+          sha256sum *.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seedless-arm64
+          path: dist/
+  download:
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: seedless-arm64
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          git init -b "seedless-a1-$GITHUB_RUN_ID"
+          git add Seedless-Lab-A1-arm64.apk SHA256SUMS revisions.txt README.md
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Seedless Lab A1 test APK'
+          gh auth setup-git
+          git push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/seedless-a1-$GITHUB_RUN_ID"
