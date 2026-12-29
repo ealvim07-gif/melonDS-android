@@ -24,15 +24,35 @@
         }
     }
 
+    private val exportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { target ->
+        val game=waitingRom
+        waitingRom=null
+        if(game!=null && target!=null && !importingLab){
+            importingLab=true
+            lifecycleScope.launch {
+                try {
+                    withContext(Dispatchers.IO){com.seedlessds.app.emu.LabSave.export(this@MainActivity,game,target)}
+                    android.widget.Toast.makeText(this@MainActivity,"Save exportado.",android.widget.Toast.LENGTH_SHORT).show()
+                } catch(e:Exception){
+                    if(e is kotlinx.coroutines.CancellationException) throw e
+                    android.widget.Toast.makeText(this@MainActivity,e.message ?: "Erro ao exportar",android.widget.Toast.LENGTH_LONG).show()
+                } finally { importingLab=false }
+            }
+        }
+    }
     private fun labChoice(uri: Uri, name: String, loadSlot: Int) {
         if (importingLab) return
         android.app.AlertDialog.Builder(this)
             .setTitle(name.substringAfterLast('/'))
-            .setMessage("Jogar usa o progresso do A2. Importar copia um .sav para este jogo e guarda uma cópia do save anterior. Escolha a mesma edição do jogo.")
+            .setMessage("Jogar usa o progresso da A6. Importar copia um .sav para este jogo e guarda uma cópia do save anterior. Escolha a mesma edição do jogo.")
             .setPositiveButton("Jogar") { _,_ -> labStart(uri,loadSlot) }
             .setNegativeButton("Importar .sav") { _,_ ->
                 waitingRom=uri
                 labPicker.launch(arrayOf("*/*"))
             }
-            .setNeutralButton("Voltar",null).show()
+            .setNeutralButton("Exportar .sav"){_,_->
+                waitingRom=uri
+                exportPicker.launch(name.substringAfterLast('/').substringBeforeLast('.')+".sav")
+            }.show()
     }
+

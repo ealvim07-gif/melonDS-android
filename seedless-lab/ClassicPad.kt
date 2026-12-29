@@ -13,6 +13,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
+internal object ClassicOptions {
+    var scale by mutableStateOf(1f)
+    var shift by mutableStateOf(0f)
+    var opacity by mutableStateOf(-1f)
+    fun reload(ctx:android.content.Context){
+        val p=ctx.getSharedPreferences("lab6",0)
+        scale=floatArrayOf(.87f,1f,1.05f)[p.getInt("size",1)]
+        shift=(p.getInt("height",1)-1)*.03f
+        opacity=floatArrayOf(.35f,-1f,.8f)[p.getInt("alpha",1)]
+    }
+}
 @Composable
 internal fun ClassicPad(view: DsGlView, prefs: DsSettings, hidden: Boolean, mapped: Set<Int>, menu: () -> Unit) {
     val c = EmulatorActivity
@@ -20,22 +31,24 @@ internal fun ClassicPad(view: DsGlView, prefs: DsSettings, hidden: Boolean, mapp
         val width = minOf(maxWidth, maxHeight * .52f)
         val left = (maxWidth-width)/2
         val h = maxHeight
-        val opacity = prefs.controllerAlpha.coerceIn(0f,1f)
+        val opacity = ClassicOptions.opacity.takeIf { it>=0f } ?: prefs.controllerAlpha.coerceIn(0f,1f)
+        val scale=ClassicOptions.scale
         val host = LocalView.current
         val open by rememberUpdatedState(menu)
         @Composable fun key(label:String, id:Int, x:Float, y:Float, w:Float, height:Float) {
             if (id >= 0 && id in mapped) return
             val cross = label=="D"
             val menuKey = label=="▲"
-            val ww = width*w
-            val hh = width*height
+            val factor=if(menuKey)1f else if(cross)minOf(1.03f,scale) else scale
+            val ww = width*w*factor
+            val hh = width*height*factor
             val hit = if (cross || height>.1f) hh else maxOf(hh,minOf(44.dp,width*.13f))
-            val cy = if (menuKey) h-hit/2-3.dp else h*y
+            val cy = if (menuKey) h-hit/2-3.dp else h*(y+ClassicOptions.shift)
             val down = remember { mutableIntStateOf(0) }
             val blocked = if (cross) mapped.filter { it in 0..3 }.fold(0){ m,k -> m or (1 shl k) } else 0
             if (blocked==15) return
             val a = if(menuKey) .56f else opacity
-            Box(Modifier.offset(left+width*x-ww/2,cy-hit/2).size(ww,hit)
+            Box(Modifier.offset(left+width*x.coerceIn(w*factor/2,1f-w*factor/2)-ww/2,cy-hit/2).size(ww,hit)
                 .semantics { contentDescription=when(label){"D"->"Direcional";"▲"->"Menu";else->label} }
                 .pointerInput(view,id,blocked,prefs.noDiagonals,prefs.hapticFeedback){
                     fun update(next:Int) {
@@ -133,12 +146,13 @@ internal fun ClassicPad(view: DsGlView, prefs: DsSettings, hidden: Boolean, mapp
                 key("SELECT",c.SELECT,.59f,.504f,.15f,.038f)
             }
             key("D",-1,.237f,.796f,.458f,.458f)
-            val gap=width.value/h.value*.142f
+            val gap=width.value/h.value*.142f*scale
             key("X",c.X,.741f,.822f-gap,.14f,.14f)
-            key("Y",c.Y,.599f,.822f,.14f,.14f)
-            key("A",c.A,.883f,.822f,.14f,.14f)
+            key("Y",c.Y,.741f-.142f*scale,.822f,.14f,.14f)
+            key("A",c.A,.741f+.142f*scale,.822f,.14f,.14f)
             key("B",c.B,.741f,.822f+gap,.14f,.14f)
         }
         key("▲",-2,.5f,1f,.125f,.125f)
     }
 }
+

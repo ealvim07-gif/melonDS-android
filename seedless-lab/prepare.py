@@ -9,9 +9,9 @@ def edit(name, before, after):
         raise ValueError(f'Unexpected source: {name} {before}')
     f.write_text(s.replace(before,after))
 gradle="app/build.gradle.kts"
-edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a5"')
+edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a6"')
 edit(gradle, 'signingConfig = signingConfigs.getByName(if (qaSigning) "shared" else "release")','signingConfig = signingConfigs.getByName("debug")')
-edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A5"')
+edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A6"')
 emu=Path("app/src/main/java/com/seedlessds/app/emu")
 shutil.copy(here/"LabMeter.kt",emu)
 activity=emu/"EmulatorActivity.kt"
@@ -69,3 +69,11 @@ edit(screen,marker,'''            val classic = canvasPx.height > canvasPx.width
             if (classic) {
                 if (!hideAll && toolsLab?.padHidden?.value != true) ClassicPad(glView, settings, hideControls, mapped.buttons) { overlay=Overlay.MENU }
             } else if (!editingControls && pieces != null && seam == null &&''')
+
+
+shutil.copy(here/"city.h","core/src/core/")
+pacer="core/src/core/pacer.c"
+edit(pacer,"static uint64_t raster_budget;",'#include "city.h"\nstatic uint64_t raster_budget;')
+edit(pacer,"mode = 1; lim = 6;", "mode = 1; lim = lab_limit(step,client_pacing || nds_control_requires_fixed_pacing(),step == 1 && wifi_core_active());")
+edit(pacer,"uint32_t n = lim + 1u;\n        uint32_t mark", "uint32_t mark")
+edit(pacer,"uint32_t updated = (n == ((v + 1u) & 0xffu)) ? 0u : (v + 1u);","uint32_t updated = lab_next(v,lim);")
