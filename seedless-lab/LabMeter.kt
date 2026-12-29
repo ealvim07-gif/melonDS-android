@@ -217,7 +217,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
     private fun display(){
         if(!allowed || !resumed || MultiplayerSession.active) return
         refresh()
-        if(bar.parent!=null) return
+        if(bar.parent!=null) { bar.bringToFront(); return }
         val root=host.window.decorView as FrameLayout
         root.addView(bar,FrameLayout.LayoutParams(-2,side,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin=(12*host.resources.displayMetrics.density).toInt()
@@ -289,7 +289,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
             }
             comparison=null
             running=false
-            result=String.format(Locale.ROOT,"Seedless Lab A9.1 · FF Máx. · controles visíveis %.3f× · ocultos %.3f× · blocos V/O/O/V %.3f / %.3f / %.3f / %.3f× · térmico %s→%s · resolução %d×",
+            result=String.format(Locale.ROOT,"Seedless Lab A9.2 · FF Máx. · controles visíveis %.3f× · ocultos %.3f× · blocos V/O/O/V %.3f / %.3f / %.3f / %.3f× · térmico %s→%s · resolução %d×",
                 test.mean(false),test.mean(true),test.speed(0),test.speed(1),test.speed(2),test.speed(3),initialHeat,heat(),SettingsRepo.scaleRequested())
             ui.text="V/O"
             notice(result)
@@ -308,7 +308,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         }
         running=false
         val fps=(n-base)/elapsed
-        result=String.format(Locale.ROOT,"Seedless Lab A9.1 · %.2f s · %d quadros · %.2f FPS emulados · média %.3f× · mínima por intervalo %.3f× · ≥6× em %d/%d intervalos",
+        result=String.format(Locale.ROOT,"Seedless Lab A9.2 · %.2f s · %d quadros · %.2f FPS emulados · média %.3f× · mínima por intervalo %.3f× · ≥6× em %d/%d intervalos",
             elapsed,n-base,fps,fps/59.8261,low,six,samples)
         val cfg=SettingsRepo.current
         val cap=if(SettingsRepo.fastForward) limitLabel() else "desligado"

@@ -1,4 +1,6 @@
-# Seedless Lab A9.1
+# Seedless Lab A9.2
+
+Dupla com botão ▶▶ compartilhado e alvo de 2×. O tráfego detectado desliga o turbo. Reative manualmente quando a comunicação terminar. Ao voltar pelo Android, a sessão tenta recuperar o último jogador. Mantenha a A9.1 instalada até validar o progresso no novo app.
 
 Teste ARM64 independente. Exporte o progresso da A8.1 antes de jogar. Na biblioteca, pressione a ROM e escolha Dois jogadores. Use a mesma ROM para as duas sessões DS. O P1 compartilha o save solo interno. O P2 usa um save próprio por perfil e nome de jogo. Na primeira abertura, coloque NomeDoJogo.p2.sav ou NomeDoJogo.p2.dsv na pasta da ROM ou importe por Jogo e saves. Sem arquivo próprio, o P2 começa com uma cópia do P1. Evite nomes iguais para jogos diferentes. Salve dentro de cada jogo, saia pelo menu e escolha Guardar. Se a sessão for interrompida, reabra Dois jogadores para resolver a sessão pendente antes de importar qualquer arquivo. A dupla usa resolução nativa, sem turbo e sem WFC. Trocas e batalhas precisam de validação em aparelho.
 

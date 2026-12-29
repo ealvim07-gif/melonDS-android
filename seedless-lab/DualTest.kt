@@ -6,6 +6,35 @@ import org.junit.rules.TemporaryFolder
 import org.junit.Assert.*
 
 class DualTest {
+    @Test fun switchAndResume(){
+        val s=PairState()
+        val tasks=intArrayOf(42,67)
+        assertEquals(-1,s.resumeTask(tasks))
+        s.visible(0,true)
+        s.toggle(0)
+        s.visible(1,true)
+        s.visible(0,false)
+        assertTrue(s.running && s.turbo)
+        s.visible(1,false)
+        assertFalse(s.running)
+        assertEquals(67,s.resumeTask(tasks))
+        s.visible(1,true)
+        assertTrue(s.running)
+        s.link(0,true)
+        s.toggle(1)
+        assertFalse(s.turbo)
+        s.link(1,true)
+        s.link(0,false)
+        assertTrue(s.busy)
+        s.link(1,false)
+        assertFalse(s.turbo)
+        s.toggle(1)
+        assertTrue(s.turbo)
+        s.toggle(1)
+        assertFalse(s.turbo)
+        tasks[1]=-1
+        assertEquals(42,s.resumeTask(tasks))
+    }
     @get:Rule val dir=TemporaryFolder()
     private fun f(name:String)=File(dir.root,name)
     private fun put(dst:File,src:File){ src.copyTo(dst,overwrite=true) }
