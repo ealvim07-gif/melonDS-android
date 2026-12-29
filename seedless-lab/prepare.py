@@ -9,9 +9,9 @@ def edit(name, before, after):
         raise ValueError(f'Unexpected source: {name} {before}')
     f.write_text(s.replace(before,after))
 gradle="app/build.gradle.kts"
-edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a7"')
+edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a71"')
 edit(gradle, 'signingConfig = signingConfigs.getByName(if (qaSigning) "shared" else "release")','signingConfig = signingConfigs.getByName("debug")')
-edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A7"')
+edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A7.1"')
 emu=Path("app/src/main/java/com/seedlessds/app/emu")
 shutil.copy(here/"LabMeter.kt",emu)
 activity=emu/"EmulatorActivity.kt"
@@ -97,30 +97,3 @@ edit(mp,'if (!route.admits(mode, address)) {','''if (!route.admits(mode, address
                         if (managed) withContext(NonCancellable) { closeGroup() }''')
 edit(mp,'if (managed && result != 0) closeGroup()', 'if (managed && result != 0) withContext(NonCancellable) { closeGroup() }')
 edit(mp,'if (result == 0) {\n                group = null\n                closeGroup()', 'if (result == 0) {\n                group = null\n                withContext(NonCancellable) { closeGroup() }')
-edit(settings,"object SettingsRepo {", """object SettingsRepo {
-    @Volatile var turboLite=false
-    fun renderSettings():DsSettings {
-        val s=current
-        return if(turboLite && s.hires3D) s.copy(hires3D=false) else s
-    }
-    fun activeScale():Int=if(turboLite) 1 else scaleRequested()
-""")
-edit(settings,'if (hires3D)             v =','if (hires3D && !SettingsRepo.turboLite) v =')
-gl=emu/"DsGlView.kt"
-for marker in ["val n = if (!SettingsRepo.current.hires3D)", "texHires = SettingsRepo.current.hires3D;", "if (!nativeDelivery() || !SettingsRepo.current.hires3D)"]:
-    edit(gl,marker,marker.replace("SettingsRepo.current.hires3D","(SettingsRepo.current.hires3D && !SettingsRepo.turboLite)"))
-for marker in ["val stored = routing.settings(SettingsRepo.current)","val cfg = panelRouting.settings(SettingsRepo.current)"]:
-    edit(gl,marker,marker.replace("SettingsRepo.current","SettingsRepo.renderSettings()"))
-edit(gl,'''    fun applyFastForward() {
-        SeedlessCore.applyConfig(SettingsRepo.current.pack())
-    }''','''    fun applyFastForward() {
-        queueEvent {
-            val lite=SettingsRepo.fastForward && SettingsRepo.current.ffwdSpeed==5 &&
-                !MultiplayerSession.active && !ExternalSurface.attached && SettingsRepo.current.hires3D
-            val changed=SettingsRepo.turboLite!=lite
-            SettingsRepo.turboLite=lite
-            SeedlessCore.applyConfig(SettingsRepo.current.pack())
-            if(changed) renderer.reapplyDisplay()
-        }
-    }''')
-edit(activity,'SettingsRepo.activateFor(this, gameBase)','SettingsRepo.turboLite=false\n        SettingsRepo.activateFor(this, gameBase)')

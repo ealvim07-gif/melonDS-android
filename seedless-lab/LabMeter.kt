@@ -264,8 +264,8 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
             }
             comparison=null
             running=false
-            result=String.format(Locale.ROOT,"Seedless Lab A7 · FF Máx. · controles visíveis %.3f× · ocultos %.3f× · blocos V/O/O/V %.3f / %.3f / %.3f / %.3f× · térmico %s→%s · resolução %d×",
-                test.mean(false),test.mean(true),test.speed(0),test.speed(1),test.speed(2),test.speed(3),initialHeat,heat(),SettingsRepo.activeScale())
+            result=String.format(Locale.ROOT,"Seedless Lab A7.1 · FF Máx. · controles visíveis %.3f× · ocultos %.3f× · blocos V/O/O/V %.3f / %.3f / %.3f / %.3f× · térmico %s→%s · resolução %d×",
+                test.mean(false),test.mean(true),test.speed(0),test.speed(1),test.speed(2),test.speed(3),initialHeat,heat(),SettingsRepo.scaleRequested())
             ui.text="V/O"
             notice(result)
             return
@@ -283,11 +283,11 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         }
         running=false
         val fps=(n-base)/elapsed
-        result=String.format(Locale.ROOT,"Seedless Lab A7 · %.2f s · %d quadros · %.2f FPS emulados · média %.3f× · mínima por intervalo %.3f× · ≥6× em %d/%d intervalos",
+        result=String.format(Locale.ROOT,"Seedless Lab A7.1 · %.2f s · %d quadros · %.2f FPS emulados · média %.3f× · mínima por intervalo %.3f× · ≥6× em %d/%d intervalos",
             elapsed,n-base,fps,fps/59.8261,low,six,samples)
         val cfg=SettingsRepo.current
         val cap=if(SettingsRepo.fastForward) limitLabel() else "desligado"
-        result+=" · FF $cap · térmico Android $initialHeat→${heat()} · skip configurado ${cfg.frameskipType}/${cfg.frameskipValue} · resolução ${SettingsRepo.activeScale()}× · 3D paralelo ${cfg.threaded3D}"
+        result+=" · FF $cap · térmico Android $initialHeat→${heat()} · skip configurado ${cfg.frameskipType}/${cfg.frameskipValue} · resolução ${SettingsRepo.scaleRequested()}× · 3D paralelo ${cfg.threaded3D}"
         ui.text=String.format(Locale.ROOT,"%.1f×",fps/59.8261)
     }
 }

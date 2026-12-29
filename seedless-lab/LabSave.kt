@@ -26,10 +26,10 @@ internal object LabSave {
         require(dir.canonicalPath.startsWith(ctx.filesDir.canonicalPath + File.separator))
         return File(dir,"$title.sav")
     }
-    @Synchronized fun auto(ctx:Context,rom:Uri):String? {
-        if(SettingsRepo.global.saveLocation!=SaveLocation.APP_STORAGE || !DC.isTreeUri(rom)) return null
+    @Synchronized fun auto(ctx:Context,rom:Uri):Boolean {
+        if(SettingsRepo.global.saveLocation!=SaveLocation.APP_STORAGE || !DC.isTreeUri(rom)) return false
         val save=file(ctx,rom)
-        if(save.exists())return null
+        if(save.exists())return false
         val title=save.nameWithoutExtension
         val id=DC.getDocumentId(rom)
         val root=DC.getTreeDocumentId(rom)
@@ -51,10 +51,10 @@ internal object LabSave {
         scan(parent,true)
         if(root!=parent)scan(root,true)
         folders.forEach{scan(it,false)}
-        if(found.size>1)return "?"
-        val source=found.singleOrNull()?:return null
+        if(found.size>1)return true
+        val source=found.singleOrNull()?:return false
         importCopy(ctx,rom,source,false)
-        return "Save encontrado e copiado para a A7."
+        return false
     }
     @Synchronized fun export(ctx:Context,rom:Uri,target:Uri){
         val save=file(ctx,rom)

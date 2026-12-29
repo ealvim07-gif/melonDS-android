@@ -1,10 +1,9 @@
     private var waitingRom: Uri? = null
     private var importingLab = false
+    private var labServerAvailable=false
     private fun labCheck(){
         lifecycleScope.launch {
-            val found=withContext(Dispatchers.IO){com.seedlessds.app.emu.LabNetwork.available()}
-            if(found && !isFinishing && !isDestroyed)
-                android.widget.Toast.makeText(this@MainActivity,"WFC Reborn detectado • jogo ainda sem login WFC",android.widget.Toast.LENGTH_LONG).show()
+            labServerAvailable=withContext(Dispatchers.IO){com.seedlessds.app.emu.LabNetwork.available()}
         }
     }
     override fun onSaveInstanceState(outState: Bundle) {
@@ -52,12 +51,11 @@
         importingLab=true
         lifecycleScope.launch {
             try {
-                val message=withContext(Dispatchers.IO){com.seedlessds.app.emu.LabSave.auto(this@MainActivity,uri)}
-                if(message=="?"){
+                val conflict=withContext(Dispatchers.IO){com.seedlessds.app.emu.LabSave.auto(this@MainActivity,uri)}
+                if(conflict){
                     labChoice(uri,name,loadSlot,"Mais de um save encontrado. Escolha qual importar.")
                     return@launch
                 }
-                if(message!=null)android.widget.Toast.makeText(this@MainActivity,message,android.widget.Toast.LENGTH_SHORT).show()
                 labStart(uri,loadSlot)
             } catch(e:Exception){
                 if(e is kotlinx.coroutines.CancellationException)throw e
