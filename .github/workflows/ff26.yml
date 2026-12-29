@@ -1,7 +1,7 @@
-name: FF 3.1 ARM64
+name: FF 3.1 8x patch ARM64
 on:
   push:
-    branches: [perf/ff31]
+    branches: [ci/ff8x-d042fc2]
 permissions:
   contents: write
 jobs:
@@ -12,9 +12,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: d042fc24859c21d5cb37e76f448f874b8351fc7b
           submodules: recursive
       - name: Test pacing, wireless, saves and gateway
         run: |
+          test "$(git rev-parse HEAD)" = d042fc24859c21d5cb37e76f448f874b8351fc7b
+          test "$(git rev-parse HEAD:melonDS-android-lib)" = 751961f8b0f9f26568480097157a7e7fde8909fd
           test "$(git -C melonDS-android-lib rev-parse HEAD)" = 751961f8b0f9f26568480097157a7e7fde8909fd
           g++ -Iapp/src/main/cpp -std=c++20 -Wall -Wextra -Werror -fsanitize=undefined -O2 tests/turbo26.cpp -o "$RUNNER_TEMP/ff"
           "$RUNNER_TEMP/ff"
@@ -43,7 +46,8 @@ jobs:
         env:
           MODE: O3-ThinLTO-rc
         run: |
-          bash tests/arm64-variant.sh
+          GITHUB_SHA="$(git rev-parse HEAD)" bash tests/arm64-variant.sh
+          grep -F "app=d042fc24859c21d5cb37e76f448f874b8351fc7b core=751961f8b0f9f26568480097157a7e7fde8909fd" verified/O3-ThinLTO-rc/build-revisions.txt
           grep -rql --include=build.ninja -- "-DMELONDS_ISLAND_DHCP=1" app/.cxx
       - name: Package verified APK
         env:
@@ -51,12 +55,12 @@ jobs:
         run: |
           set -eu
           dir=$(mktemp -d)
-          cp verified/O3-ThinLTO-rc/*.apk "$dir/melonDS-3.1-FF-arm64.apk"
+          cp verified/O3-ThinLTO-rc/*.apk "$dir/melonDS-3.1-FF-8x-arm64.apk"
           cp verified/O3-ThinLTO-rc/{certificate.txt,build-revisions.txt} FF31.md "$dir/"
           cd "$dir"
           sha256sum *.apk | tee SHA256SUMS
-          git init -b "ff31-$GITHUB_RUN_ID"
+          git init -b "ff8x-$GITHUB_RUN_ID"
           git add .
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Verified FF 3.1 ARM64 build'
           gh auth setup-git
-          git push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/ff31-$GITHUB_RUN_ID"
+          git push "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/ff8x-$GITHUB_RUN_ID"
