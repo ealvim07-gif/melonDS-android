@@ -9,9 +9,9 @@ def edit(name, before, after):
         raise ValueError(f'Unexpected source: {name} {before}')
     f.write_text(s.replace(before,after))
 gradle="app/build.gradle.kts"
-edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a9"')
+edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a91"')
 edit(gradle, 'signingConfig = signingConfigs.getByName(if (qaSigning) "shared" else "release")','signingConfig = signingConfigs.getByName("debug")')
-edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A9"')
+edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A9.1"')
 emu=Path("app/src/main/java/com/seedlessds/app/emu")
 shutil.copy(here/"LabMeter.kt",emu)
 activity=emu/"EmulatorActivity.kt"

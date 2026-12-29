@@ -46,3 +46,20 @@ edit(saves,'''                        }
                             DualSaves.publish(target,before,peer,keep) { dst,src -> write(Uri.fromFile(dst),src) }
                         }
                         check(dir.deleteRecursively())''')
+
+edit("core/src/wifi/wifi_session.cpp","    const melonDS::LAN::GroupInterface group{local, owner, interface_index};",'''    // Phantom uses logical addresses .1/.2 for role validation. Both sockets
+    // bind only to localhost. ENet assigns an ephemeral port to the guest.
+    const bool pair = maximum == 2 && owner == htonl(INADDR_LOOPBACK) &&
+        local == (mode == SEEDLESS_MP_HOST ? owner : htonl(0x7f000002u));
+    const melonDS::LAN::GroupInterface group{pair ? owner : local, owner, pair ? 0u : interface_index};''')
+edit(emu/"PhantomPlayer.kt",'''                val code = SeedlessCore.multiplayerStart(if (primary) 1 else 2, name.toByteArray(),
+                    local, address.address, index, identity, 2)
+                check(code == 0) { activity.getString(R.string.phantom_link_error, code) }
+''','''                val detail = arrayOfNulls<String>(1)
+                val code = SeedlessCore.multiplayerStartDiagnostic(if (primary) 1 else 2, name.toByteArray(),
+                    local, address.address, index, identity, 2, detail)
+                check(code == 0) {
+                    val role = if(primary) "P1" else "P2"
+                    "Falha na conexão local de $role ($code). " + (detail[0] ?: "Sem diagnóstico nativo.")
+                }
+''')
