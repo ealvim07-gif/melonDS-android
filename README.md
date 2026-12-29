@@ -1,0 +1,4 @@
+# Seedless Lab A2
+Teste separado da versão A1 e do melonDS, com armazenamento privado por padrão. Adicione uma pasta de jogos. Toque em uma ROM, selecione Importar .sav e escolha o arquivo bruto da mesma edição. No menu do jogo use Continue. Depois use Jogar. Ao substituir um save interno é preservada uma cópia .bak. Guarde os originais fora do app.
+Em jogo solo toque em Acelerar para ligar ou desligar. Segure para escolher o limite. Máx. indica ilimitado, não a velocidade atingida. Toque em Medir 30 s, jogue e toque no resultado para compartilhar. Segure o resultado para limpar.
+Base SapphireRhodonite/SeedlessDS 437c7f8b028893535907c45610e06cc54128f2c4 e submódulos fixados nessa revisão. SeedlessCoreDS é uma reconstrução do DraStic, com créditos a Exophase e aos autores originais. Teste não oficial. Alterações GPL-3.0-or-later. Consulte LICENSE e LICENSING.md nos projetos e licenças de terceiros. Compilação em .github/workflows/seedless-lab.yml.
