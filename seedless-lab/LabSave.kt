@@ -30,6 +30,10 @@ internal object LabSave {
         if(SettingsRepo.global.saveLocation!=SaveLocation.APP_STORAGE || !DC.isTreeUri(rom)) return false
         val save=slot(ctx,rom,peer)
         if(save.exists())return false
+        if(SaveVault.recover(ctx,rom,peer,save)){
+            if(!peer) useRaw(ctx,save)
+            return false
+        }
         val title=save.nameWithoutExtension + (if(peer) ".p2" else "")
         val id=DC.getDocumentId(rom)
         val root=DC.getTreeDocumentId(rom)
@@ -56,7 +60,7 @@ internal object LabSave {
         importCopy(ctx,rom,source,false,peer)
         return false
     }
-    private fun slot(ctx:Context,rom:Uri,peer:Boolean):File {
+    internal fun slot(ctx:Context,rom:Uri,peer:Boolean):File {
         val main=file(ctx,rom)
         return if(peer) DualSaves.target(ctx.noBackupFilesDir,Profiles.userSub(ctx),main.name) else main
     }
@@ -73,11 +77,19 @@ internal object LabSave {
         val ext=display(ctx,source).substringAfterLast('.').lowercase()
         require(source.scheme=="content" && ext in setOf("sav","dsv")){"Escolha .sav ou .dsv da mesma edição."}
         val save=slot(ctx,rom,peer)
-        val title=save.nameWithoutExtension
+        if(save.exists()){
+            require(replace) { "Já existe progresso interno." }
+            SaveVault.archive(ctx,rom,peer,save)
+        }
         val input = ctx.contentResolver.openInputStream(source) ?: error("Não foi possível ler o arquivo.")
         val replaced = input.use { LabCopy.install(it,save,ext=="dsv",replace) }
-        if(!peer) SettingsRepo.savePerGame(ctx,title,SettingsRepo.perGame(ctx,title).copy(rawSavFormat=true,autoload=false))
+        if(!peer) useRaw(ctx,save)
+        try { SaveVault.archive(ctx,rom,peer,save) } catch(_:Exception){ SaveVault.warn(ctx) }
         return replaced
+    }
+    internal fun useRaw(ctx:Context,save:File){
+        val title=save.nameWithoutExtension
+        SettingsRepo.savePerGame(ctx,title,SettingsRepo.perGame(ctx,title).copy(rawSavFormat=true,autoload=false))
     }
 }
 

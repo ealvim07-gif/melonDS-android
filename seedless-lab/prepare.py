@@ -9,9 +9,9 @@ def edit(name, before, after):
         raise ValueError(f'Unexpected source: {name} {before}')
     f.write_text(s.replace(before,after))
 gradle="app/build.gradle.kts"
-edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a92"')
+edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.stable"')
 edit(gradle, 'signingConfig = signingConfigs.getByName(if (qaSigning) "shared" else "release")','signingConfig = signingConfigs.getByName("debug")')
-edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A9.2"')
+edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A9.3"')
 emu=Path("app/src/main/java/com/seedlessds/app/emu")
 shutil.copy(here/"LabMeter.kt",emu)
 activity=emu/"EmulatorActivity.kt"
@@ -119,3 +119,7 @@ edit(pacer,"step == 1 && wifi_core_active()", "step == 1 && (wifi_core_client_pa
 exec((here/"dual.py").read_text())
 
 exec((here/"resume.py").read_text())
+
+edit(gradle,'versionCode = 115','versionCode = 9300')
+edit(gradle,'versionName = "1.0.4"','versionName = "9.3"')
+exec((here/"history.py").read_text())

@@ -14,6 +14,7 @@
             lifecycleScope.launch {
                 try {
                     val old = withContext(Dispatchers.IO) {
+                        check(com.seedlessds.app.emu.PhantomSaves(this@MainActivity).pending(game)==null) { "Encerre a dupla pendente primeiro." }
                         com.seedlessds.app.emu.LabSave.importCopy(this@MainActivity,game,sav,peer=labPeer)
                     }
                     android.widget.Toast.makeText(this@MainActivity,if (old) "Save importado. Cópia anterior preservada." else "Save importado.",android.widget.Toast.LENGTH_SHORT).show()
@@ -61,14 +62,14 @@
     }
     internal fun labChoice(uri: Uri, name: String, loadSlot: Int,reason:String="Importe ou exporte o progresso deste jogo.") {
         android.app.AlertDialog.Builder(this)
-            .setTitle(name.substringAfterLast('/'))
-            .setMessage(reason)
-            .setPositiveButton("Jogar") { _,_ -> labStart(uri,loadSlot) }
-            .setNegativeButton("Importar .sav ou .dsv") { _,_ ->
-                labSlot(uri,name,false)
-            }
-            .setNeutralButton("Exportar .sav"){_,_->
-                labSlot(uri,name,true)
+            .setTitle(if(reason.startsWith("Importe")) name.substringAfterLast('/') else reason)
+            .setItems(arrayOf("Jogar","Histórico e recuperação","Importar .sav ou .dsv","Exportar .sav")) { _,index ->
+                when(index){
+                    0 -> labStart(uri,loadSlot)
+                    1 -> labHistory(uri)
+                    2 -> labSlot(uri,name,false)
+                    3 -> labSlot(uri,name,true)
+                }
             }.show()
     }
 
@@ -79,6 +80,58 @@
                 labPeer=index==1
                 waitingRom=uri
                 if(export) exportPicker.launch(name.substringAfterLast('/').substringBeforeLast('.')+(if(labPeer) ".p2.sav" else ".sav"))
-                else labPicker.launch(arrayOf("*/*"))
+                else android.app.AlertDialog.Builder(this)
+                    .setTitle("Importar para "+(if(labPeer) "P2" else "P1")+"?")
+                    .setMessage("Um arquivo antigo pode fazer o jogo voltar no tempo. O progresso atual será arquivado antes da troca.")
+                    .setNegativeButton("Cancelar",null)
+                    .setPositiveButton("Escolher arquivo"){_,_->labPicker.launch(arrayOf("*/*"))}.show()
             }.show()
+    }
+
+    private fun labHistory(uri:Uri) {
+        if(importingLab)return
+        importingLab=true
+        lifecycleScope.launch {
+            try {
+                val items=withContext(Dispatchers.IO){ com.seedlessds.app.emu.SaveVault.history(this@MainActivity,uri) }
+                if(items.isEmpty()) {
+                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("Histórico vazio")
+                        .setMessage("Use a pasta original das ROMs. Os backups ficam em Seedless Saves após salvar dentro do jogo.")
+                        .setPositiveButton("OK",null).show()
+                } else {
+                    val fmt=java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss",java.util.Locale.getDefault())
+                    val rows=items.map { item ->
+                        val slot=if(item.peer) "P2" else "P1"
+                        val time=java.util.Date(item.name.split('_')[1].toLong())
+                        slot+(if(item.draft) " · dupla temporária" else "")+" · "+fmt.format(time)
+                    }.toTypedArray()
+                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("Restaurar uma cópia")
+                        .setItems(rows){_,i->
+                            android.app.AlertDialog.Builder(this@MainActivity).setTitle(rows[i])
+                                .setMessage("Substituir o save desse jogador? O atual será preservado antes da troca. Se houver uma dupla pendente, encerre-a primeiro.")
+                                .setNegativeButton("Cancelar",null)
+                                .setPositiveButton("Restaurar"){_,_-> labRestore(uri,items[i])}.show()
+                        }.show()
+                }
+            }catch(e:Exception){
+                if(e is kotlinx.coroutines.CancellationException)throw e
+                android.widget.Toast.makeText(this@MainActivity,e.message?:"Falha ao abrir o histórico",android.widget.Toast.LENGTH_LONG).show()
+            }finally{ importingLab=false }
+        }
+    }
+    private fun labRestore(uri:Uri,item:com.seedlessds.app.emu.SaveVault.Item){
+        if(importingLab)return
+        importingLab=true
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    check(com.seedlessds.app.emu.PhantomSaves(this@MainActivity).pending(uri)==null) { "Encerre a dupla pendente primeiro." }
+                    com.seedlessds.app.emu.SaveVault.restore(this@MainActivity,uri,item)
+                }
+                android.widget.Toast.makeText(this@MainActivity,"Save restaurado. Abra o jogo pelo Continue.",android.widget.Toast.LENGTH_SHORT).show()
+            }catch(e:Exception){
+                if(e is kotlinx.coroutines.CancellationException)throw e
+                android.widget.Toast.makeText(this@MainActivity,e.message?:"Não foi possível restaurar.",android.widget.Toast.LENGTH_LONG).show()
+            }finally{ importingLab=false }
+        }
     }
