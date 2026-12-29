@@ -1,0 +1,5 @@
+# Seedless Lab A1
+Teste independente para comparar com melonDS 3.1. A interface e o núcleo vêm de SapphireRhodonite/SeedlessDS (437c7f8b028893535907c45610e06cc54128f2c4) com os submódulos fixados nesse commit. SeedlessCoreDS é uma reconstrução do DraStic, com créditos a Exophase e aos autores originais. Este teste não é uma versão oficial. Alterações locais GPL-3.0-or-later. Consulte LICENSE e LICENSING.md nos dois projetos e as licenças de terceiros.
+Para reproduzir, siga .github/workflows/seedless-lab.yml. Use um checkout limpo da revisão indicada com submódulos recursivos e execute prepare.py de dentro dele.
+Nenhuma alteração no pacote melonDS ou migração de progresso. Use uma pasta nova com cópias dos jogos e saves. Não dê acesso à pasta dos saves originais.
+Em jogo solo, ative o avanço rápido no máximo e toque em Medir 30 s. Mantenha o jogo ativo. Toque no resultado para compartilhar o texto ou segure para limpar. O contador mede as chamadas de limite de quadro do núcleo, incluindo quadros omitidos. Confirme primeiro aproximadamente 1× sem avanço rápido. A pausa do Android cancela o teste. Não abra menus nem carregue estados durante a medição.
