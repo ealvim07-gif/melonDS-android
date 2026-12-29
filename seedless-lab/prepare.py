@@ -9,9 +9,9 @@ def edit(name, before, after):
         raise ValueError(f'Unexpected source: {name} {before}')
     f.write_text(s.replace(before,after))
 gradle="app/build.gradle.kts"
-edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a4"')
+edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a5"')
 edit(gradle, 'signingConfig = signingConfigs.getByName(if (qaSigning) "shared" else "release")','signingConfig = signingConfigs.getByName("debug")')
-edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A4"')
+edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A5"')
 emu=Path("app/src/main/java/com/seedlessds/app/emu")
 shutil.copy(here/"LabMeter.kt",emu)
 activity=emu/"EmulatorActivity.kt"
@@ -39,6 +39,9 @@ shutil.copy(here/"LabCopyTest.kt",tests)
 with open(gradle,"a") as g:
     g.write('\ndependencies { testImplementation("junit:junit:4.13.2") }\n')
 
+
+shutil.copy(here/"LabComparison.kt",emu)
+shutil.copy(here/"LabComparisonTest.kt",tests)
 screen=emu/"EmulatorScreen.kt"
 shutil.copy(here/"LabWheel.kt",emu)
 edit(screen,"internal fun EmulatorScreen(","internal fun EmulatorScreen(\n    toolsLab: LabMeter? = null,")
@@ -50,11 +53,6 @@ marker="            Overlay.MENU -> GameMenu("
 edit(screen,marker,(here/"actions.inc").read_text()+"\n"+marker)
 edit(settings,"val menuButtonPos: Int = 0,","val menuButtonPos: Int = 3,")
 edit(settings,"val controllerAlpha: Float = 0.45f,","val controllerAlpha: Float = 0.58f,")
-for key in ("lbtn","rbtn"):
-    edit(screen,'.ctrl("'+key+'").padding(12.dp).size(64.dp, 44.dp)', '.ctrl("'+key+'").padding(6.dp).size(70.dp, 48.dp)')
-for key in ("select","start"):
-    edit(screen,'.size(96.dp, 34.dp).partBounds("'+key+'")','.size(96.dp, 42.dp).partBounds("'+key+'")')
-
 shutil.copy(here/"ClassicPad.kt",emu)
 edit(screen,"private fun dpadMask(","internal fun dpadMask(")
 marker="            if (!editingControls && pieces != null && seam == null &&"
@@ -63,10 +61,11 @@ edit(screen,marker,'''            val classic = canvasPx.height > canvasPx.width
                 !MultiplayerSession.active && settings.padStyle == 0 &&
                 hiddenSet.values.none { it } && offsets.values.all { it.first == 0f && it.second == 0f } &&
                 scales.values.all { it == 1f }
+            val canCompare = classic && !hideAll && !hideControls && settings.controllerAlpha>0f
+            androidx.compose.runtime.DisposableEffect(toolsLab,canCompare){
+                toolsLab?.classicReady=canCompare
+                onDispose { toolsLab?.leavePad() }
+            }
             if (classic) {
-                if (!hideAll) ClassicPad(glView, settings, hideControls, mapped.buttons) { overlay=Overlay.MENU }
+                if (!hideAll && toolsLab?.padHidden?.value != true) ClassicPad(glView, settings, hideControls, mapped.buttons) { overlay=Overlay.MENU }
             } else if (!editingControls && pieces != null && seam == null &&''')
-# The lab toolbar already shows fast-forward state.
-edit(settings,"val showFfwdIndicator: Boolean = true","val showFfwdIndicator: Boolean = false")
-# Native 256x192 instead of the default double-resolution 3D renderer.
-edit(settings,"val hires3D: Boolean = true","val hires3D: Boolean = false")

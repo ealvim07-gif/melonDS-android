@@ -12,6 +12,13 @@ import java.util.Locale
 @androidx.annotation.Keep
 internal class LabMeter(private val host: Activity, private val applySpeed: () -> Unit) : Runnable {
     external fun frames(): Long
+    val padHidden=androidx.compose.runtime.mutableStateOf(false)
+    var classicReady=false
+    private var comparison:LabComparison?=null
+    fun leavePad(){
+        classicReady=false
+        if(comparison!=null) stop()
+    }
     private var start = 0L
     private var base = 0L
     private var previous = 0L
@@ -24,7 +31,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
     private val ui = TextView(host).apply {
         val dp = resources.displayMetrics.density
         text = "30 s"
-        contentDescription="Medir 30 segundos. Toque no resultado para compartilhar"
+        contentDescription="Toque para medir 30 s. Segure para comparar controles. Toque no resultado para compartilhar"
         textSize = 12f
         setTextColor(0xffffffff.toInt())
         setBackgroundColor(0xd91b3547.toInt())
@@ -41,7 +48,18 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
                 else -> begin()
             }
         }
-        setOnLongClickListener { stop(); true }
+        setOnLongClickListener {
+            when {
+                running || result.isNotEmpty() -> stop()
+                !classicReady -> notice("Use os controles padrão visíveis em retrato.")
+                !SettingsRepo.fastForward || SettingsRepo.current.ffwdSpeed!=5 -> notice("Ative o turbo em Máx. primeiro.")
+                else -> {
+                    comparison=LabComparison()
+                    begin()
+                }
+            }
+            true
+        }
     }
     private val speed = TextView(host).apply {
         val dp=resources.displayMetrics.density
@@ -127,7 +145,12 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         if(running) stop()
         (bar.parent as? ViewGroup)?.removeView(bar)
     }
+    private fun notice(msg:String){
+        android.widget.Toast.makeText(host,msg,android.widget.Toast.LENGTH_LONG).show()
+    }
     private fun stop() {
+        comparison=null
+        padHidden.value=false
         ui.removeCallbacks(this)
         result=""
         running=false
@@ -141,7 +164,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
     private fun begin() {
         initialHeat=heat()
         val n = runCatching { frames() }.getOrNull()
-        if (n == null) { ui.text="Contador indisponível"; return }
+        if (n == null) { stop(); ui.text="Contador indisponível"; return }
         start=SystemClock.elapsedRealtimeNanos()
         base=n
         previous=n
@@ -150,7 +173,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         six=0
         low=Double.POSITIVE_INFINITY
         running=true
-        ui.text="30 s"
+        ui.text=if(comparison==null)"30 s" else "1/4"
         ui.postDelayed(this,1000)
     }
     override fun run() {
@@ -162,6 +185,30 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         if (dt<=0 || dt>2.5 || n<=previous) {
             stop()
             ui.text="Repetir"
+            return
+        }
+        val test=comparison
+        if(test!=null){
+            if(!classicReady || !SettingsRepo.fastForward || SettingsRepo.current.ffwdSpeed!=5){
+                stop()
+                return
+            }
+            test.sample(n-previous,dt)
+            previous=n
+            previousTime=now
+            padHidden.value=test.hidden
+            if(!test.done){
+                val label="${test.block+1}/4"
+                if(ui.text.toString()!=label) ui.text=label
+                ui.postDelayed(this,1000)
+                return
+            }
+            comparison=null
+            running=false
+            result=String.format(Locale.ROOT,"Seedless Lab A5 · FF Máx. · controles visíveis %.3f× · ocultos %.3f× · blocos V/O/O/V %.3f / %.3f / %.3f / %.3f× · térmico %s→%s · resolução %d×",
+                test.mean(false),test.mean(true),test.speed(0),test.speed(1),test.speed(2),test.speed(3),initialHeat,heat(),SettingsRepo.scaleRequested())
+            ui.text="V/O"
+            notice(result)
             return
         }
         val x=(n-previous)/dt/59.8261
@@ -177,7 +224,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         }
         running=false
         val fps=(n-base)/elapsed
-        result=String.format(Locale.ROOT,"Seedless Lab A4 · %.2f s · %d quadros · %.2f FPS emulados · média %.3f× · mínima por intervalo %.3f× · ≥6× em %d/%d intervalos",
+        result=String.format(Locale.ROOT,"Seedless Lab A5 · %.2f s · %d quadros · %.2f FPS emulados · média %.3f× · mínima por intervalo %.3f× · ≥6× em %d/%d intervalos",
             elapsed,n-base,fps,fps/59.8261,low,six,samples)
         val cfg=SettingsRepo.current
         val cap=if(SettingsRepo.fastForward) speed.text.toString() else "desligado"
