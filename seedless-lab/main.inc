@@ -1,11 +1,5 @@
     private var waitingRom: Uri? = null
     private var importingLab = false
-    private var labServerAvailable=false
-    private fun labCheck(){
-        lifecycleScope.launch {
-            labServerAvailable=withContext(Dispatchers.IO){com.seedlessds.app.emu.LabNetwork.available()}
-        }
-    }
     override fun onSaveInstanceState(outState: Bundle) {
         waitingRom?.let { outState.putString("lab_rom",it.toString()) }
         super.onSaveInstanceState(outState)

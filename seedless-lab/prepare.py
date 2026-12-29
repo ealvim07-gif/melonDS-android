@@ -9,9 +9,9 @@ def edit(name, before, after):
         raise ValueError(f'Unexpected source: {name} {before}')
     f.write_text(s.replace(before,after))
 gradle="app/build.gradle.kts"
-edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a71"')
+edit(gradle, 'applicationId = "com.seedlessds.app"', 'applicationId = "me.magnum.seedlesslab.a8"')
 edit(gradle, 'signingConfig = signingConfigs.getByName(if (qaSigning) "shared" else "release")','signingConfig = signingConfigs.getByName("debug")')
-edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A7.1"')
+edit("app/src/main/res/values/strings.xml", 'name="app_name" translatable="false">"SeedlessDS"', 'name="app_name" translatable="false">"Seedless Lab A8"')
 emu=Path("app/src/main/java/com/seedlessds/app/emu")
 shutil.copy(here/"LabMeter.kt",emu)
 activity=emu/"EmulatorActivity.kt"
@@ -26,7 +26,7 @@ for file in ("LabCopy.kt","LabSave.kt"):
 main=emu.parent/"MainActivity.kt"
 edit(main,"import android.content.Intent","import android.content.Intent\\nimport androidx.lifecycle.lifecycleScope".replace("\\n","\n"))
 edit(main,"class MainActivity : ComponentActivity() {","class MainActivity : ComponentActivity() {\n"+(here/"main.inc").read_text())
-edit(main,"super.onCreate(savedInstanceState)",'super.onCreate(savedInstanceState)\n        labCheck()\n        waitingRom=savedInstanceState?.getString("lab_rom")?.let { Uri.parse(it) }')
+edit(main,"super.onCreate(savedInstanceState)",'super.onCreate(savedInstanceState)\n        waitingRom=savedInstanceState?.getString("lab_rom")?.let { Uri.parse(it) }')
 launch='        startActivity(Intent(this, GameActivity::class.java).apply {'
 edit(main,launch,'        labAuto(uri,name,loadSlot)\n    }\n\n    private fun labStart(uri: Uri, loadSlot: Int) {\n'+launch)
 settings=emu/"DsSettings.kt"
@@ -97,3 +97,14 @@ edit(mp,'if (!route.admits(mode, address)) {','''if (!route.admits(mode, address
                         if (managed) withContext(NonCancellable) { closeGroup() }''')
 edit(mp,'if (managed && result != 0) closeGroup()', 'if (managed && result != 0) withContext(NonCancellable) { closeGroup() }')
 edit(mp,'if (result == 0) {\n                group = null\n                closeGroup()', 'if (result == 0) {\n                group = null\n                withContext(NonCancellable) { closeGroup() }')
+
+edit(activity,"        glView = DsGlView(this, SettingsRepo.current.lowLatency && !MultiplayerSession.active)",'''        val serverReady = !firmwareBoot && phantom == null && !MultiplayerSession.active &&
+            withContext(Dispatchers.IO) { LabNetwork.available() }
+        if (isFinishing || isDestroyed) return
+        labMeter.setWfc(serverReady)
+        SettingsRepo.labOnline=serverReady
+        if (serverReady) SettingsRepo.fastForward=false
+        glView = DsGlView(this, SettingsRepo.current.lowLatency && !MultiplayerSession.active)''')
+edit(settings,"object SettingsRepo {","object SettingsRepo {\n    @Volatile var labOnline=false")
+edit(settings,"if (SettingsRepo.fastForward && !MultiplayerSession.active)","if (SettingsRepo.fastForward && !SettingsRepo.labOnline && !MultiplayerSession.active)")
+exec((here/"wireless.py").read_text())

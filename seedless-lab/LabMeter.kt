@@ -38,6 +38,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
             }
         }.show()
     }
+    external fun setWfc(on:Boolean)
     external fun frames(): Long
     val padHidden=androidx.compose.runtime.mutableStateOf(false)
     var classicReady=false
@@ -96,7 +97,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         setTextColor(0xffffffff.toInt())
         setPadding(0,0,0,0)
         setOnClickListener {
-            if (!MultiplayerSession.active) {
+            if (!MultiplayerSession.active && !SettingsRepo.labOnline) {
                 SettingsRepo.fastForward = !SettingsRepo.fastForward
                 if (running) stop()
                 applySpeed()
@@ -106,7 +107,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         setOnLongClickListener {
             android.app.AlertDialog.Builder(host).setTitle("Limite do avanço rápido")
                 .setItems(arrayOf("2×","4×","6×","8×","12×","16×","Ilimitado")) { _,idx ->
-                    if (!MultiplayerSession.active) {
+                    if (!MultiplayerSession.active && !SettingsRepo.labOnline) {
                         if (running) stop()
                         SettingsRepo.runtimeUpdate(SettingsRepo.current.copy(ffwdSpeed=intArrayOf(2,4,7,8,10,11,5)[idx]))
                         SettingsRepo.fastForward=true
@@ -142,8 +143,9 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         listOf("0,5×","1,5×","2×","3×","4×","Máx.","5×","6×","8×","10×","12×","16×","20×")
             .getOrNull(SettingsRepo.current.ffwdSpeed) ?: "Turbo"
     private fun refresh() {
-        val active=SettingsRepo.fastForward
-        speed.text=if(active) "▶▶…" else "▶▶"
+        val active=SettingsRepo.fastForward && !SettingsRepo.labOnline
+        speed.isEnabled=!SettingsRepo.labOnline
+        speed.text=if(SettingsRepo.labOnline) "WFC" else if(active) "▶▶…" else "▶▶"
         speed.removeCallbacks(live)
         if(active){
             lastFrames=runCatching { tune(0); frames() }.getOrDefault(0L)
@@ -264,7 +266,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
             }
             comparison=null
             running=false
-            result=String.format(Locale.ROOT,"Seedless Lab A7.1 · FF Máx. · controles visíveis %.3f× · ocultos %.3f× · blocos V/O/O/V %.3f / %.3f / %.3f / %.3f× · térmico %s→%s · resolução %d×",
+            result=String.format(Locale.ROOT,"Seedless Lab A8 · FF Máx. · controles visíveis %.3f× · ocultos %.3f× · blocos V/O/O/V %.3f / %.3f / %.3f / %.3f× · térmico %s→%s · resolução %d×",
                 test.mean(false),test.mean(true),test.speed(0),test.speed(1),test.speed(2),test.speed(3),initialHeat,heat(),SettingsRepo.scaleRequested())
             ui.text="V/O"
             notice(result)
@@ -283,7 +285,7 @@ internal class LabMeter(private val host: Activity, private val applySpeed: () -
         }
         running=false
         val fps=(n-base)/elapsed
-        result=String.format(Locale.ROOT,"Seedless Lab A7.1 · %.2f s · %d quadros · %.2f FPS emulados · média %.3f× · mínima por intervalo %.3f× · ≥6× em %d/%d intervalos",
+        result=String.format(Locale.ROOT,"Seedless Lab A8 · %.2f s · %d quadros · %.2f FPS emulados · média %.3f× · mínima por intervalo %.3f× · ≥6× em %d/%d intervalos",
             elapsed,n-base,fps,fps/59.8261,low,six,samples)
         val cfg=SettingsRepo.current
         val cap=if(SettingsRepo.fastForward) limitLabel() else "desligado"
