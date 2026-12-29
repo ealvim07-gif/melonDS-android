@@ -4,7 +4,7 @@
 #include <cerrno>
 #include <time.h>
 
-// One clock per emulation worker. Carry only sub-frame wake-up error.
+// One clock per emulation worker. A slow frame may be repaid by the next fast ones.
 struct TurboTiming {
     int64_t deadline = 0;
     int hz = 0;
@@ -13,13 +13,13 @@ struct TurboTiming {
         if (target <= 60 || !lines || end < start) { reset(); return 0; }
         const int64_t step = std::clamp<int64_t>(
             int64_t(lines)*1000000000LL/(int64_t(target)*263), 1000000, 16666667);
-        if (hz != target || !deadline || start < deadline-step || start-deadline >= step)
+        if (hz != target || !deadline || start < deadline-step || start-deadline > 4*step)
             deadline = start;
         hz = target;
         deadline += step;
         if (deadline <= end) {
-            // Never sleep when work exceeds the budget, or chase lost time.
-            deadline = end;
+            // Late: skip the sleep, but keep at most 4 frames of debt.
+            if (end-deadline > 4*step) deadline = end;
             return 0;
         }
         return deadline;
