@@ -13,9 +13,16 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 internal object SaveVault {
-    data class Item(val name:String,val peer:Boolean,val draft:Boolean)
+    data class Item(val name:String,val peer:Boolean,val draft:Boolean,val local:Boolean=false)
     private class Folder(val ctx:Context,val dir:DocumentFile):History.Store {
-        private val map=dir.listFiles().associateBy { it.name.orEmpty() }.toMutableMap()
+        private val map=mutableMapOf<String,DocumentFile>()
+        init {
+            for(doc in dir.listFiles()){
+                val actual=doc.name ?: continue
+                val key=History.canonical(actual) ?: continue
+                if(key !in map || key==actual) map[key]=doc
+            }
+        }
         override fun names()=map.keys.toList()
         override fun read(name:String):ByteArray {
             val f=map.getValue(name)
@@ -30,7 +37,7 @@ internal object SaveVault {
         override fun create(name:String,bytes:ByteArray){
             check(name !in map)
             val f=requireNotNull(dir.createFile("application/octet-stream",name))
-            check(f.name==name)
+            check(History.canonical(f.name.orEmpty())==name) { "Nome alterado pelo armazenamento." }
             requireNotNull(ctx.contentResolver.openOutputStream(f.uri,"w")).use { it.write(bytes) }
             map[name]=f
         }
@@ -42,7 +49,10 @@ internal object SaveVault {
         val key=Profiles.userSub(ctx)+"|"+file.name
         val title=file.nameWithoutExtension.map { if(it.isLetterOrDigit() || it=='-') it else '_' }.joinToString("").take(32)
         val sub=title+"-"+History.hash(key.toByteArray()).take(16)
-        var root=requireNotNull(DocumentFile.fromTreeUri(ctx,rom))
+        val tree=android.provider.DocumentsContract.buildTreeDocumentUri(
+            requireNotNull(rom.authority),android.provider.DocumentsContract.getTreeDocumentId(rom))
+        var root=requireNotNull(DocumentFile.fromTreeUri(ctx,tree))
+        check(root.isDirectory) { "Selecione a pasta das ROMs novamente." }
         val slot=(if(peer) "P2" else "P1")+(if(draft) "-dupla" else "")
         for(n in listOf("Seedless Saves",sub,slot)){
             require(root.canRead()) { "Sem acesso à pasta. Adicione a pasta do jogo novamente." }
@@ -53,18 +63,53 @@ internal object SaveVault {
         }
         return Folder(ctx,root)
     }
-    @Synchronized fun history(ctx:Context,rom:Uri):List<Item> {
+    private fun local(ctx:Context,rom:Uri,peer:Boolean,draft:Boolean):History.Store{
+        val file=LabSave.slot(ctx,rom,peer)
+        val key=Profiles.userSub(ctx)+"|"+file.name
+        val slot=(if(peer) "P2" else "P1")+(if(draft) "-dupla" else "")
+        return History.Disk(File(File(ctx.noBackupFilesDir,"save-history/"+History.hash(key.toByteArray())),slot))
+    }
+    data class Report(val rows:List<Item>,val info:String)
+    @Synchronized fun history(ctx:Context,rom:Uri):Report {
         val out=mutableListOf<Item>()
+        val notes=linkedSetOf<String>()
+        val save=LabSave.slot(ctx,rom,false)
         for(peer in listOf(false,true)) for(draft in listOf(false,true)){
-            val f=folder(ctx,rom,peer,draft,false) ?: continue
-            out+=History.entries(f).map { Item(it,peer,draft) }
+            val label=if(peer) "P2" else "P1"
+            val disk=local(ctx,rom,peer,draft)
+            val current=if(draft) null else try {
+                History.stable(LabSave.slot(ctx,rom,peer))
+            }catch(e:Exception){notes.add(label+" · "+e.message); null}
+            if(current!=null) runCatching { History.record(disk,current) }
+            val external=try{
+                val f=folder(ctx,rom,peer,draft,current!=null)
+                if(current!=null) {
+                    val entry=History.record(requireNotNull(f),current)
+                    // Check that Android can find the backup in a fresh listing, too.
+                    val reopened=requireNotNull(folder(ctx,rom,peer,draft,false))
+                    check(History.verified(reopened,entry).contentEquals(current))
+                    notes.add(label+" · cópia externa conferida")
+                    reopened
+                } else f
+            }catch(e:Exception){
+                if(current!=null) notes.add(label+" · falha externa. Exporte o .sav para Downloads.")
+                runCatching { folder(ctx,rom,peer,draft,false) }.getOrNull()
+            }
+            val shared=external?.let { History.inspect(it) }.orEmpty()
+            val hashes=shared.map { it.substringAfterLast('_') }.toSet()
+            val items=shared.map { Item(it,peer,draft) }+
+                History.inspect(disk).filter { it.substringAfterLast('_') !in hashes }.map { Item(it,peer,draft,true) }
+            out+=items.sortedByDescending { it.name.split('_')[1] }.take(10)
         }
-        return out
+        if(out.isEmpty())notes.add("Nenhuma cópia válida para este arquivo e perfil. Confira o nome da ROM e a permissão da pasta.")
+        return Report(out,(listOf(save.name)+notes).joinToString("\n"))
     }
     @Synchronized fun recover(ctx:Context,rom:Uri,peer:Boolean,save:File):Boolean {
         if(save.exists())return false
-        val f=folder(ctx,rom,peer,false,false) ?: return false
-        val bytes=History.newest(f) ?: return false
+        val localBytes=History.newest(local(ctx,rom,peer,false))
+        val shared=folder(ctx,rom,peer,false,false)?.let { History.newest(it) }
+        if(localBytes!=null && shared!=null && !localBytes.contentEquals(shared)) error("Cópias diferentes. Consulte o histórico.")
+        val bytes=localBytes ?: shared ?: return false
         LabCopy.install(bytes.inputStream(),save,replace=false)
         return true
     }
@@ -76,11 +121,12 @@ internal object SaveVault {
     }
     @Synchronized fun recordBytes(ctx:Context,rom:Uri,peer:Boolean,data:ByteArray,draft:Boolean){
         check(History.valid(data))
+        runCatching { History.record(local(ctx,rom,peer,draft),data) }
         val f=requireNotNull(folder(ctx,rom,peer,draft,true))
         History.record(f,data)
     }
     @Synchronized fun restore(ctx:Context,rom:Uri,item:Item) {
-        val f=requireNotNull(folder(ctx,rom,item.peer,item.draft,false))
+        val f=if(item.local) local(ctx,rom,item.peer,item.draft) else requireNotNull(folder(ctx,rom,item.peer,item.draft,false))
         val data=History.verified(f,item.name)
         val dst=LabSave.slot(ctx,rom,item.peer)
         if(dst.exists()) {

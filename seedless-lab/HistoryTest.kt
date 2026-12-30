@@ -3,6 +3,29 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class HistoryTest {
+    @get:org.junit.Rule val tmp=org.junit.rules.TemporaryFolder()
+    @Test fun repairExistingFileAndReopen(){
+        val f=tmp.newFile("HeartGold.sav")
+        val folder=tmp.newFolder("P1")
+        val local=History.Disk(folder)
+        assertNull(History.stable(f))
+        f.writeBytes(data(1))
+        val name=History.record(local,History.stable(f)!!)
+        assertEquals(name,History.record(local,History.stable(f)!!))
+        assertEquals(name,History.canonical(name+".bin"))
+        assertEquals(name,History.canonical(name.removeSuffix(".sav")+".bin"))
+        assertNull(History.canonical("normal.sav"))
+        f.writeBytes(data(2))
+        val second=History.record(local,History.stable(f)!!)
+        val reopened=History.Disk(folder)
+        assertEquals(listOf(second,name),History.inspect(reopened))
+        assertArrayEquals(data(2),History.newest(reopened))
+        java.io.File(folder,second).writeBytes(data(3))
+        assertEquals(listOf(name),History.inspect(reopened))
+        assertArrayEquals(data(1),History.newest(reopened))
+        assertArrayEquals(data(2),f.readBytes())
+        assertThrows(IllegalArgumentException::class.java){reopened.read("../HeartGold.sav")}
+    }
     private class Mem:History.Store{
         val files=mutableMapOf<String,ByteArray>()
         var broken=false

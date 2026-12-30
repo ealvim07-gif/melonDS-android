@@ -29,7 +29,12 @@ internal object LabSave {
     @Synchronized fun auto(ctx:Context,rom:Uri,peer:Boolean=false):Boolean {
         if(SettingsRepo.global.saveLocation!=SaveLocation.APP_STORAGE || !DC.isTreeUri(rom)) return false
         val save=slot(ctx,rom,peer)
-        if(save.exists())return false
+        if(save.exists()){
+            if(save.isFile && save.length()>0L) {
+                try { SaveVault.archive(ctx,rom,peer,save) } catch(_:Exception){SaveVault.warn(ctx)}
+            }
+            return false
+        }
         if(SaveVault.recover(ctx,rom,peer,save)){
             if(!peer) useRaw(ctx,save)
             return false

@@ -1,4 +1,8 @@
-# Seedless Lab A9.3 · Android ARM64
+# Seedless Lab A9.3.1 · Android ARM64
+
+## Atualização da A9.3
+
+Instale por cima da A9.3 assinada. Não desinstale se o Android recusar a atualização. Na ROM usada, abra Jogo e saves → Histórico e recuperação. A tela verifica o save interno em dois momentos e tenta copiá-lo para a pasta autorizada. Uma nova leitura confere o conteúdo. A data corresponde à criação da cópia. A indicação “só no app” significa que a cópia local não sobrevive à desinstalação. Exporte também para Downloads. Não é possível reconstruir gravações que já foram substituídas.
 
 ## Progresso
 

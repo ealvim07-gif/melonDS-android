@@ -93,19 +93,21 @@
         importingLab=true
         lifecycleScope.launch {
             try {
-                val items=withContext(Dispatchers.IO){ com.seedlessds.app.emu.SaveVault.history(this@MainActivity,uri) }
+                val report=withContext(Dispatchers.IO){ com.seedlessds.app.emu.SaveVault.history(this@MainActivity,uri) }
+                val items=report.rows
                 if(items.isEmpty()) {
-                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("Histórico vazio")
-                        .setMessage("Use a pasta original das ROMs. Os backups ficam em Seedless Saves após salvar dentro do jogo.")
+                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("Histórico e recuperação")
+                        .setMessage(report.info)
                         .setPositiveButton("OK",null).show()
                 } else {
                     val fmt=java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss",java.util.Locale.getDefault())
                     val rows=items.map { item ->
                         val slot=if(item.peer) "P2" else "P1"
                         val time=java.util.Date(item.name.split('_')[1].toLong())
-                        slot+(if(item.draft) " · dupla temporária" else "")+" · "+fmt.format(time)
+                        slot+(if(item.draft) " · dupla" else "")+(if(item.local) " · só no app" else " · pasta")+" · "+fmt.format(time)
                     }.toTypedArray()
-                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("Restaurar uma cópia")
+                    android.app.AlertDialog.Builder(this@MainActivity).setTitle(report.info)
+                        .setNegativeButton("Fechar",null)
                         .setItems(rows){_,i->
                             android.app.AlertDialog.Builder(this@MainActivity).setTitle(rows[i])
                                 .setMessage("Substituir o save desse jogador? O atual será preservado antes da troca. Se houver uma dupla pendente, encerre-a primeiro.")
