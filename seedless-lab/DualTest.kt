@@ -6,6 +6,25 @@ import org.junit.rules.TemporaryFolder
 import org.junit.Assert.*
 
 class DualTest {
+    @Test fun measuredPair(){
+        val s=PairSample()
+        assertNull(s.rate(0,0))
+        assertNull(s.rate(60,500000000))
+        assertEquals(200,s.rate(120,1003000000)?.toInt() ?: -1)
+        assertEquals(150,s.rate(210,2006000000)?.toInt() ?: -1)
+        assertEquals(0,s.rate(210,3009000000)?.toInt() ?: -1)
+        assertNull(s.rate(300,7000000000))
+        assertNull(s.rate(10,8000000000))
+        s.reset()
+        assertNull(s.rate(130,9000000000))
+        val b=PairBudget()
+        assertEquals(6,b.limit(-1,200))
+        repeat(5){b.limit(200,198)}
+        assertEquals(3,b.limit(200,199))
+        assertEquals(8,b.limit(170,200))
+        assertEquals(8,b.limit(200,155))
+        assertEquals(6,b.limit(200,199))
+    }
     @Test fun switchAndResume(){
         val s=PairState()
         val tasks=intArrayOf(42,67)

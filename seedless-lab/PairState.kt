@@ -42,3 +42,32 @@ internal class PairState {
         return tasks[last].takeIf { it>=0 } ?: tasks[1-last]
     }
 }
+
+internal class PairSample {
+    private var start=-1L
+    private var base=0L
+    fun reset(){ start=-1L }
+    fun rate(frames:Long, now:Long):Int? {
+        val elapsed=now-start
+        if(start>=0 && elapsed in 0L..899999999L && frames>=base) return null
+        val delta=frames-base
+        val valid=start>=0 && elapsed in 900000000L..2500000000L && delta>=0
+        base=frames
+        start=now
+        return if(valid) (delta*1e11/elapsed/59.8261+0.5).toInt() else null
+    }
+}
+
+internal class PairBudget {
+    private var good=0
+    fun limit(a:Int,b:Int):Int {
+        val slow=minOf(a,b)
+        good=if(slow>=195) minOf(good+1,6) else 0
+        return when {
+            slow in 0..184 -> 8
+            good>=6 -> 3
+            good>=4 -> 4
+            else -> 6
+        }
+    }
+}

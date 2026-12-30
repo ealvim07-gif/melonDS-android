@@ -10,7 +10,7 @@ edit(settings,'((ffwdSpeed.toLong() and 15L)', '(((if (SettingsRepo.labPairTurbo
 edit(controls,'        FilledTonalButton(onClick = { player.notify(PhantomPlayer.SWITCH) },','''        FilledTonalButton(onClick = { player.notify(PhantomPlayer.TOGGLE) },
             enabled = !player.busy.value,
             modifier = Modifier.align(Alignment.TopStart).statusBarsPadding()) {
-            Text(if (player.waiting.value) "▶▶ …" else if (player.busy.value) "▶▶ · 1×" else if (player.turbo.value) "▶▶ 2×" else "▶▶")
+            Text(if (player.waiting.value) "▶▶ …" else if (player.busy.value) "▶▶ · 1×" else if (player.turbo.value) player.speedLabel.value else "▶▶")
         }
         FilledTonalButton(onClick = { player.notify(PhantomPlayer.SWITCH) },''')
 edit(player,'const val RUN = 9','''const val RUN = 9
@@ -18,8 +18,14 @@ edit(player,'const val RUN = 9','''const val RUN = 9
         const val SPEED = 11
         const val BUSY = 12
         const val IDLE = 13
-        const val WAITING = 14''')
+        const val WAITING = 14
+        const val RATE = 15
+        const val RATES = 16''')
 edit(player,'    private var visible = false','''    val turbo=androidx.compose.runtime.mutableStateOf(false)
+    val speedLabel=androidx.compose.runtime.mutableStateOf("▶▶ …")
+    private val sample=PairSample()
+    private var budget=PairBudget()
+    private fun fmt(rate:Int)=if(rate<0) "…" else String.format(java.util.Locale.ROOT,"%.2f×",rate/100.0).replace('.',',')
     val busy=androidx.compose.runtime.mutableStateOf(true)
     val waiting=androidx.compose.runtime.mutableStateOf(true)
     private var visible = false
@@ -27,6 +33,7 @@ edit(player,'    private var visible = false','''    val turbo=androidx.compose.
     private fun monitorLink() {
         if(monitor?.isActive==true) return
         monitor=activity.lifecycleScope.launch {
+            sample.reset()
             var reported=-1
             while(!closing) {
                 val state=try {
@@ -38,6 +45,11 @@ edit(player,'    private var visible = false','''    val turbo=androidx.compose.
                     reported=state
                     notify(when(state){0->IDLE;1->BUSY;else->WAITING})
                 }
+                if(turbo.value && state==0) {
+                    sample.rate(activity.pairFrames(),android.os.SystemClock.elapsedRealtimeNanos())?.let {
+                        notify(RATE,it.toString())
+                    }
+                } else sample.reset()
                 kotlinx.coroutines.delay(if(turbo.value) 100L else 250L)
             }
         }
@@ -45,22 +57,41 @@ edit(player,'    private var visible = false','''    val turbo=androidx.compose.
 edit(player,'import kotlinx.coroutines.Dispatchers','''import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.lifecycle.lifecycleScope''')
-edit(player,'            RUN -> {','''            SPEED -> {
+edit(player,'            RUN -> {','''            RATES -> if(turbo.value){
+                speedLabel.value="P1 "+fmt(msg.arg1)+"  P2 "+fmt(msg.arg2)
+                activity.pairBudget(budget.limit(msg.arg1,msg.arg2))
+            }
+            SPEED -> {
                 waiting.value=msg.arg2==2
                 busy.value=msg.arg2!=0
                 turbo.value=msg.arg1!=0 && !busy.value
+                if(!turbo.value){
+                    sample.reset()
+                    speedLabel.value="▶▶ …"
+                    budget=PairBudget()
+                }
                 activity.applyPairSpeed(turbo.value)
             }
             RUN -> {
                 if(msg.arg1==1) monitorLink() else { monitor?.cancel(); monitor=null }''')
-edit(activity,'    internal fun refreshPauseState() {','''    internal fun applyPairSpeed(on:Boolean) {
-        if(phantom==null || isClosing || SettingsRepo.labPairTurbo==on) return
+edit(activity,'    internal fun refreshPauseState() {','''    internal fun pairFrames()=labMeter.frames()
+    internal fun pairBudget(limit:Int){
+        if(phantom!=null && inited && !isClosing)
+            labMeter.pairLimit(if(!SettingsRepo.labPairTurbo) 6 else if(!appForeground) 11 else limit)
+    }
+    internal fun applyPairSpeed(on:Boolean,force:Boolean=false) {
+        if(phantom==null || isClosing || (!force && SettingsRepo.labPairTurbo==on)) return
         SettingsRepo.labPairTurbo=on
-        if(inited && ::glView.isInitialized) glView.applyFastForward()
+        if(inited && ::glView.isInitialized) {
+            glView.applyFastForward()
+            if(!appForeground) SeedlessCore.audioVolume(0)
+            pairBudget(6)
+        }
     }
 
     internal fun refreshPauseState() {''')
 edit(host,'    private val visible = BooleanArray(2)','''    private val pair=PairState()
+    private val rates=intArrayOf(-1,-1)
     private val pauseBoth=Runnable {
         if(!closing && !pair.running) {
             pair.background()
@@ -87,6 +118,7 @@ edit(host,'    private val visible = BooleanArray(2)','''    private val pair=Pa
         super.onPause()
     }
     private fun broadcastSpeed(){
+        if(!pair.turbo) rates.fill(-1)
         for(endpoint in players.filterNotNull()) {
             try {
                 endpoint.send(Message.obtain(null, PhantomPlayer.SPEED, if(pair.turbo) 1 else 0, pair.guard))
@@ -101,7 +133,14 @@ edit(host,'                visible[role] = msg.what == PhantomPlayer.VISIBLE',''
                 }
                 if(msg.what==PhantomPlayer.VISIBLE) broadcastSpeed()''')
 edit(host,'if (visible.any { it }) 1 else 0','if (pair.running) 1 else 0')
-edit(host,'            PhantomPlayer.SWITCH -> if (!closing) bringToFront(tasks[1 - role])','''            PhantomPlayer.TOGGLE -> if(!closing && players.all { it!=null }) {
+edit(host,'            PhantomPlayer.SWITCH -> if (!closing) bringToFront(tasks[1 - role])','''            PhantomPlayer.RATE -> if(!closing && pair.turbo) {
+                rates[role]=msg.data.getString("detail")?.toIntOrNull() ?: -1
+                for(endpoint in players.filterNotNull()) {
+                    try { endpoint.send(Message.obtain(null,PhantomPlayer.RATES,rates[0],rates[1])) }
+                    catch(_:android.os.RemoteException){end();break}
+                }
+            }
+            PhantomPlayer.TOGGLE -> if(!closing && players.all { it!=null }) {
                 pair.toggle(role,android.os.SystemClock.elapsedRealtime())
                 broadcastSpeed()
             }
@@ -179,9 +218,12 @@ edit(activity,'''        refreshPauseState()
     private fun showResumeNotification''','''        refreshPauseState()
         if(::glView.isInitialized) {
             glView.onResume()
+            phantom?.let { applyPairSpeed(it.turbo.value,true) }
             if(phantom==null && !MultiplayerSession.active) labMeter.attach()
         }
         refreshExternalMode()
     }
 
     private fun showResumeNotification''')
+
+edit(activity,'        appForeground = false\n        phantom?.let {','        appForeground = false\n        phantom?.let {\n            pairBudget(6)')
