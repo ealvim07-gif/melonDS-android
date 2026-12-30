@@ -10,39 +10,35 @@ edit(settings,'((ffwdSpeed.toLong() and 15L)', '(((if (SettingsRepo.labPairTurbo
 edit(controls,'        FilledTonalButton(onClick = { player.notify(PhantomPlayer.SWITCH) },','''        FilledTonalButton(onClick = { player.notify(PhantomPlayer.TOGGLE) },
             enabled = !player.busy.value,
             modifier = Modifier.align(Alignment.TopStart).statusBarsPadding()) {
-            Text(if (player.busy.value) "▶▶ · 1×" else if (player.turbo.value) "▶▶ 2×" else "▶▶")
+            Text(if (player.waiting.value) "▶▶ …" else if (player.busy.value) "▶▶ · 1×" else if (player.turbo.value) "▶▶ 2×" else "▶▶")
         }
         FilledTonalButton(onClick = { player.notify(PhantomPlayer.SWITCH) },''')
 edit(player,'const val RUN = 9','''const val RUN = 9
         const val TOGGLE = 10
         const val SPEED = 11
         const val BUSY = 12
-        const val IDLE = 13''')
+        const val IDLE = 13
+        const val WAITING = 14''')
 edit(player,'    private var visible = false','''    val turbo=androidx.compose.runtime.mutableStateOf(false)
-    val busy=androidx.compose.runtime.mutableStateOf(false)
+    val busy=androidx.compose.runtime.mutableStateOf(true)
+    val waiting=androidx.compose.runtime.mutableStateOf(true)
     private var visible = false
     private var monitor: kotlinx.coroutines.Job?=null
     private fun monitorLink() {
         if(monitor?.isActive==true) return
         monitor=activity.lifecycleScope.launch {
-            var previous=-1L
-            var quietAt=0L
-            var reported=false
+            var reported=-1
             while(!closing) {
-                val count=try {
+                val state=try {
                     val status=MultiplayerSession.status()
-                    status.getLong("sent")+status.getLong("received")+status.getLong("replies")
+                    if(!status.optBoolean("game",false)) 2 else status.optInt("lab_guard",2)
                 } catch(e:kotlinx.coroutines.CancellationException){throw e}
-                  catch(_:Exception){-1L}
-                val now=android.os.SystemClock.elapsedRealtime()
-                if(count<0 || (previous>=0 && previous!=count)) quietAt=now+1800L
-                previous=count
-                val active=now<quietAt
-                if(active!=reported){
-                    reported=active
-                    notify(if(active) BUSY else IDLE)
+                  catch(_:Exception){2}
+                if(state!=reported){
+                    reported=state
+                    notify(when(state){0->IDLE;1->BUSY;else->WAITING})
                 }
-                kotlinx.coroutines.delay(if(turbo.value) 120L else 350L)
+                kotlinx.coroutines.delay(if(turbo.value) 100L else 250L)
             }
         }
     }''')
@@ -50,15 +46,13 @@ edit(player,'import kotlinx.coroutines.Dispatchers','''import kotlinx.coroutines
 import kotlinx.coroutines.launch
 import androidx.lifecycle.lifecycleScope''')
 edit(player,'            RUN -> {','''            SPEED -> {
+                waiting.value=msg.arg2==2
                 busy.value=msg.arg2!=0
                 turbo.value=msg.arg1!=0 && !busy.value
                 activity.applyPairSpeed(turbo.value)
             }
             RUN -> {
                 if(msg.arg1==1) monitorLink() else { monitor?.cancel(); monitor=null }''')
-edit(player,'            var reported=false','            var reported=lastReport')
-edit(player,'    private fun monitorLink()', '    private var lastReport=false\n    private fun monitorLink()')
-edit(player,'                    reported=active','                    lastReport=active\n                    reported=active')
 edit(activity,'    internal fun refreshPauseState() {','''    internal fun applyPairSpeed(on:Boolean) {
         if(phantom==null || isClosing || SettingsRepo.labPairTurbo==on) return
         SettingsRepo.labPairTurbo=on
@@ -67,6 +61,16 @@ edit(activity,'    internal fun refreshPauseState() {','''    internal fun apply
 
     internal fun refreshPauseState() {''')
 edit(host,'    private val visible = BooleanArray(2)','''    private val pair=PairState()
+    private val pauseBoth=Runnable {
+        if(!closing && !pair.running) {
+            pair.background()
+            broadcastSpeed()
+            for(endpoint in players.filterNotNull()) {
+                try {endpoint.send(Message.obtain(null,PhantomPlayer.RUN,0,0))}
+                catch(_:android.os.RemoteException){end();break}
+            }
+        }
+    }
     private val restorePlayer=Runnable {
         if(!closing && !isFinishing && dialog==null && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
             val target=pair.resumeTask(tasks)
@@ -85,22 +89,30 @@ edit(host,'    private val visible = BooleanArray(2)','''    private val pair=Pa
     private fun broadcastSpeed(){
         for(endpoint in players.filterNotNull()) {
             try {
-                endpoint.send(Message.obtain(null, PhantomPlayer.SPEED, if(pair.turbo) 1 else 0, if(pair.busy) 1 else 0))
+                endpoint.send(Message.obtain(null, PhantomPlayer.SPEED, if(pair.turbo) 1 else 0, pair.guard))
             } catch(_:android.os.RemoteException){ end(); return }
         }
     }''')
 edit(host,'                visible[role] = msg.what == PhantomPlayer.VISIBLE','''                pair.visible(role,msg.what==PhantomPlayer.VISIBLE)
+                main.removeCallbacks(pauseBoth)
+                if(!pair.running) {
+                    main.postDelayed(pauseBoth,350)
+                    return
+                }
                 if(msg.what==PhantomPlayer.VISIBLE) broadcastSpeed()''')
 edit(host,'if (visible.any { it }) 1 else 0','if (pair.running) 1 else 0')
 edit(host,'            PhantomPlayer.SWITCH -> if (!closing) bringToFront(tasks[1 - role])','''            PhantomPlayer.TOGGLE -> if(!closing && players.all { it!=null }) {
-                pair.toggle(role)
+                pair.toggle(role,android.os.SystemClock.elapsedRealtime())
                 broadcastSpeed()
             }
-            PhantomPlayer.BUSY, PhantomPlayer.IDLE -> if(!closing) {
-                pair.link(role,msg.what==PhantomPlayer.BUSY)
+            PhantomPlayer.BUSY, PhantomPlayer.IDLE, PhantomPlayer.WAITING -> if(!closing) {
+                pair.link(role,when(msg.what){PhantomPlayer.IDLE->0;PhantomPlayer.BUSY->1;else->2})
                 broadcastSpeed()
             }
-            PhantomPlayer.SWITCH -> if (!closing) bringToFront(tasks[1 - role])''')
+            PhantomPlayer.SWITCH -> if (!closing) {
+                val next=pair.requestSwitch(role,tasks,android.os.SystemClock.elapsedRealtime())
+                if(next>=0) bringToFront(next)
+            }''')
 
 # Re-arm both the native frame wait and Android's presentation surface.
 edit(gl,'    fun onResume() = thread.setPaused(false)','''    fun onResume() {

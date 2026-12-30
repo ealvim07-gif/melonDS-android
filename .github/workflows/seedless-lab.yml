@@ -1,7 +1,7 @@
 name: Seedless Lab ARM64
 on:
   push:
-    branches: [fix/seedless-a931-history]
+    branches: [experimental/seedless-a10]
     paths: ['seedless-lab/**', '.github/workflows/seedless-lab.yml']
 permissions:
   contents: read
@@ -58,7 +58,7 @@ jobs:
       - name: Check package, signature, native libraries and meter
         run: |
           set -eu
-          apk=dist/Seedless-Lab-A9.3.1-arm64.apk
+          apk=dist/Seedless-Lab-A10-arm64.apk
           cp upstream/app/build/outputs/apk/release/*.apk "$apk"
           bt="$ANDROID_HOME/build-tools/36.0.0"
           "$bt/apksigner" verify --print-certs "$apk"

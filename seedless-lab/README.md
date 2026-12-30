@@ -1,4 +1,8 @@
-# Seedless Lab A9.3.1 · Android ARM64
+# Seedless Lab A10 · Android ARM64
+
+Instale sobre a A9.3.1 assinada sem desinstalar. Antes do teste exporte P1 e P2 se disponível. Na biblioteca, segure a ROM e escolha Dois jogadores. Use a mesma edição e, para testar uma troca, prefira um save diferente de outro treinador como P2. A alternância continua no botão P1 → P2 ou P2 → P1. O turbo aguarda a dupla ficar pronta (reticências), tem alvo 2×, desliga com o tráfego e só pode ser reativado manualmente após pelo menos 2,5 s sem tráfego. Minimize apenas fora de trocas e batalhas. Salve por dentro dos jogos e escolha Guardar ao sair.
+
+Valide a Union Room, uma troca com Pokémon comuns e uma batalha no aparelho. O teste nativo roda em dois processos, sem ROM. Ele valida pacotes, bloqueio e liberação do turbo, sem simular o protocolo de cada jogo.
 
 ## Atualização da A9.3
 
@@ -16,4 +20,4 @@ Após reinstalar, adicione a mesma pasta e use a mesma ROM e perfil. Se não hou
 
 Pacote fixo me.magnum.seedlesslab.stable. Aumentar versionCode em cada nova distribuição. O workflow produz uma entrada intermediária para assinatura, não destinada a instalação. Assinar fora do GitHub com a mesma chave privada de lançamento. Verificar o certificado com apksigner antes de distribuir. SHA-256 esperado F92CBF6DE221DE4D82DAD11E1AFB24B6ED24C4587CA002E6FD0B38BB20CCFA63. Nunca publicar chaves ou senhas. A perda da chave exige uma instalação diferente.
 
-Dupla com botão ▶▶ compartilhado e alvo de 2×. O tráfego detectado desliga o turbo. Reative manualmente quando a comunicação terminar. Ao voltar pelo Android, a sessão tenta recuperar o último jogador. Mantenha a A9.1 instalada até validar o progresso no novo app.
+Dupla com botão ▶▶ compartilhado e alvo de 2×. O tráfego detectado desliga o turbo. Reative manualmente quando a comunicação terminar. Ao voltar pelo Android, a sessão tenta recuperar o último jogador. 
